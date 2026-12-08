@@ -19,7 +19,7 @@ $demo = Join-Path $stage 'zhiyi-offline-demo'
 New-Item -ItemType Directory -Path $demo -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $app 'START-DEMO.html') -Destination $demo
 Copy-Item -LiteralPath $offline -Destination $demo -Recurse
-foreach ($entry in @('setup','start-local','stop-local','enable-wechat')) {
+foreach ($entry in @('setup','start-local','stop-local','enable-wechat','disable-wechat')) {
     $cmd = "@echo off`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"%~dp0$entry.ps1`"`r`nif errorlevel 1 pause`r`n"
     [IO.File]::WriteAllText((Join-Path $app ($entry + '.cmd')), $cmd, [Text.Encoding]::ASCII)
 }

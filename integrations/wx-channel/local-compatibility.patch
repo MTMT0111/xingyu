@@ -26,18 +26,32 @@ index 25104c2..c418d16 100644
  	}
  
 diff --git a/internal/assets/inject/utils.js b/internal/assets/inject/utils.js
-index 88fad13..24cb344 100644
+index 88fad13..c30f91c 100644
 --- a/internal/assets/inject/utils.js
 +++ b/internal/assets/inject/utils.js
-@@ -330,7 +330,7 @@ var WXU = (() => {
+@@ -328,11 +328,17 @@ var WXU = (() => {
+       var profile = format_feed(feed);
+       if (!profile) return;
        console.log("[WXU.set_feed] 发送profile到后端", profile.title);
-       fetch("/__wx_channels_api/profile", {
-         method: "POST",
+-      fetch("/__wx_channels_api/profile", {
+-        method: "POST",
 -        headers: { "Content-Type": "application/json" },
-+        headers: { "Content-Type": "application/json", "X-Local-Auth": window.__WX_LOCAL_TOKEN__ || "" },
-         body: JSON.stringify(profile),
-       });
+-        body: JSON.stringify(profile),
+-      });
++      // The master token is not exposed to the page. Prefer the injected
++      // report closure; fall back for older connector pages.
++      if (typeof window.__wxReportProfile === "function") {
++        window.__wxReportProfile(profile);
++      } else {
++        fetch("/__wx_channels_api/profile", {
++          method: "POST",
++          headers: { "Content-Type": "application/json" },
++          body: JSON.stringify(profile),
++        });
++      }
        __wx_channels_store__.profile = profile;
+       __wx_channels_store__.rawFeed = feed;
+       __wx_channels_store__.rawProfile = profile;
 diff --git a/internal/handlers/captured_feeds.go b/internal/handlers/captured_feeds.go
 new file mode 100644
 index 0000000..99d926e
@@ -155,18 +169,58 @@ index 0000000..d7aee8c
 +	}
 +}
 diff --git a/internal/handlers/script.go b/internal/handlers/script.go
-index b225a90..ff1dd18 100644
+index b225a90..876ec7b 100644
 --- a/internal/handlers/script.go
 +++ b/internal/handlers/script.go
-@@ -24,6 +24,7 @@ import (
+@@ -2,6 +2,9 @@ package handlers
+ 
+ import (
+ 	"bytes"
++	"crypto/hmac"
++	"crypto/sha256"
++	"encoding/hex"
+ 	"encoding/json"
+ 	"fmt"
+ 	htmlstd "html"
+@@ -24,6 +27,8 @@ import (
  
  // ScriptHandler JavaScript注入处理器
  type ScriptHandler struct {
 +	localToken            string
++	reportToken           string
  	coreJS                []byte
  	decryptJS             []byte
  	downloadJS            []byte
-@@ -58,7 +59,12 @@ func (h *ScriptHandler) SetOfficialAccountScript(script []byte, origin, token st
+@@ -46,6 +51,28 @@ type ScriptHandler struct {
+ 
+ var officialAccountCSPNoncePattern = regexp.MustCompile(`(?i)(?:'nonce-|nonce-)([^'";\s]+)`)
+ 
++// deriveReportToken returns a write-only token for the page's profile report.
++// The connector's master secret stays in the Go process and is never injected
++// into the proxied page; this value only authorises POST /__wx_channels_api/profile.
++func deriveReportToken(secret string) string {
++	if secret == "" {
++		return ""
++	}
++	mac := hmac.New(sha256.New, []byte(secret))
++	mac.Write([]byte("wx-profile-report"))
++	return hex.EncodeToString(mac.Sum(nil))
++}
++
++// profileAuthorized accepts the master token (local tools) or the derived
++// report token (the proxied page). Other handlers still compare only the
++// master token, so a leaked report token cannot read any other endpoint.
++func profileAuthorized(secret, provided string) bool {
++	if secret == "" {
++		return true
++	}
++	return provided == secret || provided == deriveReportToken(secret)
++}
++
+ // SetOfficialAccountScript enables the isolated public-account page injection.
+ func (h *ScriptHandler) SetOfficialAccountScript(script []byte, origin, token string) {
+ 	if h == nil {
+@@ -58,7 +85,13 @@ func (h *ScriptHandler) SetOfficialAccountScript(script []byte, origin, token st
  
  // NewScriptHandler 创建脚本处理器
  func NewScriptHandler(cfg *config.Config, coreJS, decryptJS, downloadJS, homeJS, feedJS, profileJS, batchDownloadJS, zipJS, fileSaverJS, mittJS, eventbusJS, utilsJS, apiClientJS, keepAliveJS []byte, version string) *ScriptHandler {
@@ -176,10 +230,11 @@ index b225a90..ff1dd18 100644
 +	}
  	return &ScriptHandler{
 +		localToken:      localToken,
++		reportToken:     deriveReportToken(localToken),
  		coreJS:          coreJS,
  		decryptJS:       decryptJS,
  		downloadJS:      downloadJS,
-@@ -149,6 +155,9 @@ func (h *ScriptHandler) HandleHTMLResponse(Conn *SunnyNet.HttpConn, host, path s
+@@ -149,6 +182,9 @@ func (h *ScriptHandler) HandleHTMLResponse(Conn *SunnyNet.HttpConn, host, path s
  		// 根据页面路径注入不同的脚本
  		injectedScripts := h.buildInjectedScripts(path)
  		html = strings.Replace(html, "<head>", "<head>\n"+injectedScripts, 1)
@@ -189,22 +244,26 @@ index b225a90..ff1dd18 100644
  		utils.LogFileInfo("页面已成功加载！")
  		utils.LogFileInfo("已添加视频缓存监控和提醒功能")
  		utils.LogFileInfo("[页面加载] 视频号页面已加载 | Host=%s | Path=%s", host, path)
-@@ -316,7 +325,8 @@ func (h *ScriptHandler) buildInjectedScripts(path string) string {
+@@ -316,7 +352,12 @@ func (h *ScriptHandler) buildInjectedScripts(path string) string {
  	savePageContentScript := h.getSavePageContentScript()
  
  	// 基础脚本（所有页面都需要）
 -	baseScripts := logPanelScript + mittScript + eventbusScript + utilsScript + apiClientScript + keepAliveScript + fileSaverInlineScript + coreScript + decryptScript + downloadScript + batchDownloadScript + feedScript + profileScript + homeScript + preloadScript + downloadTrackerScript + captureUrlScript + savePageContentScript
-+	tokenJSON, _ := json.Marshal(h.localToken)
-+	baseScripts := "<script>window.__WX_LOCAL_TOKEN__=" + string(tokenJSON) + ";</script>" + logPanelScript + mittScript + eventbusScript + utilsScript + apiClientScript + keepAliveScript + fileSaverInlineScript + coreScript + decryptScript + downloadScript + batchDownloadScript + feedScript + profileScript + homeScript + preloadScript + downloadTrackerScript + captureUrlScript + savePageContentScript
++	// The master token is deliberately not exposed to the page. Only a
++	// profile-report closure is handed over, and the derived token lives in
++	// that closure rather than on window.
++	reportTokenJSON, _ := json.Marshal(h.reportToken)
++	reportBootstrap := "<script>(function(){var t=" + string(reportTokenJSON) + ";if(!t)return;window.__wxReportProfile=function(p){return fetch(\"/__wx_channels_api/profile\",{method:\"POST\",headers:{\"Content-Type\":\"application/json\",\"X-Local-Auth\":t},body:JSON.stringify(p)});};})();</script>"
++	baseScripts := reportBootstrap + logPanelScript + mittScript + eventbusScript + utilsScript + apiClientScript + keepAliveScript + fileSaverInlineScript + coreScript + decryptScript + downloadScript + batchDownloadScript + feedScript + profileScript + homeScript + preloadScript + downloadTrackerScript + captureUrlScript + savePageContentScript
  
  	// 根据页面路径决定是否注入特定脚本
  	var pageSpecificScripts string
 diff --git a/internal/handlers/script_local_auth_test.go b/internal/handlers/script_local_auth_test.go
 new file mode 100644
-index 0000000..3149fa4
+index 0000000..0d91c89
 --- /dev/null
 +++ b/internal/handlers/script_local_auth_test.go
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,57 @@
 +package handlers
 +
 +import (
@@ -212,20 +271,72 @@ index 0000000..3149fa4
 +	"testing"
 +)
 +
-+func TestLocalTokenPrecedesClientAndEscapesHTML(t *testing.T) {
-+	h := &ScriptHandler{localToken: "secret</script>", apiClientJS: []byte("window.clientStarted=true;")}
++func TestInjectedPageGetsOnlyReportToken(t *testing.T) {
++	secret := "master-secret-</script>"
++	h := &ScriptHandler{localToken: secret, reportToken: deriveReportToken(secret), apiClientJS: []byte("window.clientStarted=true;")}
 +	scripts := h.buildInjectedScripts("/web/pages/feed")
-+	start := strings.Index(scripts, "window.__WX_LOCAL_TOKEN__=")
-+	client := strings.Index(scripts, "window.clientStarted=true")
-+	if start < 0 || client < start || strings.Contains(scripts, "secret</script>") {
-+		t.Fatal("token missing, unsafe, or initialized after API client")
++	if strings.Contains(scripts, secret) || strings.Contains(scripts, "master-secret") {
++		t.Fatal("master token leaked into the proxied page")
++	}
++	if strings.Contains(scripts, "window.__WX_LOCAL_TOKEN__") {
++		t.Fatal("legacy global token is still injected")
++	}
++	if !strings.Contains(scripts, "window.__wxReportProfile") || !strings.Contains(scripts, "/__wx_channels_api/profile") {
++		t.Fatal("report closure missing")
++	}
++	if strings.Index(scripts, "__wxReportProfile") > strings.Index(scripts, "window.clientStarted=true") {
++		t.Fatal("report closure must be defined before injected API clients")
++	}
++}
++
++func TestReportTokenIsDerivedAndNotTheMaster(t *testing.T) {
++	secret := "master-secret"
++	token := deriveReportToken(secret)
++	if token == "" || token == secret {
++		t.Fatal("report token must be non-empty and distinct from the master token")
++	}
++	if deriveReportToken(secret) != token {
++		t.Fatal("report token derivation must be deterministic")
++	}
++	if deriveReportToken("another-secret") == token {
++		t.Fatal("report token must depend on the master secret")
++	}
++}
++
++func TestProfileAcceptsOnlyMasterOrReportToken(t *testing.T) {
++	secret := "master-secret"
++	if !profileAuthorized(secret, secret) {
++		t.Fatal("master token rejected")
++	}
++	if !profileAuthorized(secret, deriveReportToken(secret)) {
++		t.Fatal("report token rejected")
++	}
++	if profileAuthorized(secret, "unrelated-token") {
++		t.Fatal("unrelated token accepted")
++	}
++	if profileAuthorized(secret, "") {
++		t.Fatal("empty token accepted")
++	}
++	if !profileAuthorized("", "") {
++		t.Fatal("disabled auth should accept an empty token")
 +	}
 +}
 diff --git a/internal/handlers/video_handler.go b/internal/handlers/video_handler.go
-index 67ab0e0..3e01aa2 100644
+index 67ab0e0..c72eaca 100644
 --- a/internal/handlers/video_handler.go
 +++ b/internal/handlers/video_handler.go
-@@ -215,9 +215,10 @@ func (h *APIHandler) processVideoData(data map[string]interface{}) {
+@@ -27,8 +27,8 @@ func (h *APIHandler) HandleProfile(Conn *SunnyNet.HttpConn) bool {
+ 	utils.LogInfo("[Profile API] 收到视频信息请求")
+ 
+ 	// 授权与来源校验（可选）
+-	if h.getConfig() != nil && h.getConfig().SecretToken != "" {
+-		if Conn.Request.Header.Get("X-Local-Auth") != h.getConfig().SecretToken {
++	if h.getConfig() != nil {
++		if !profileAuthorized(h.getConfig().SecretToken, Conn.Request.Header.Get("X-Local-Auth")) {
+ 			headers := http.Header{}
+ 			headers.Set("Content-Type", "application/json")
+ 			headers.Set("X-Content-Type-Options", "nosniff")
+@@ -215,12 +215,15 @@ func (h *APIHandler) processVideoData(data map[string]interface{}) {
  	}
  
  	pageUrl := h.currentURL
@@ -237,7 +348,13 @@ index 67ab0e0..3e01aa2 100644
 +		title, author, sizeMB, resolution)
  
  	// 保存浏览记录到数据库
- 	h.saveBrowseRecord(videoID, title, author, authorID, duration, size, coverUrl, url, decryptKey, resolution, fileFormat, likeCount, commentCount, favCount, forwardCount, pageUrl)
+-	h.saveBrowseRecord(videoID, title, author, authorID, duration, size, coverUrl, url, decryptKey, resolution, fileFormat, likeCount, commentCount, favCount, forwardCount, pageUrl)
++	// Disabled by default: persistent browse history would keep signed media URLs
++	// and decrypt keys on disk, contradicting the connector's privacy promise.
++	// h.saveBrowseRecord(videoID, title, author, authorID, duration, size, coverUrl, url, decryptKey, resolution, fileFormat, likeCount, commentCount, favCount, forwardCount, pageUrl)
+ 
+ 	color.Yellow("\n")
+ 
 diff --git a/internal/router/api_routes.go b/internal/router/api_routes.go
 index 26e0870..6bdbb4b 100644
 --- a/internal/router/api_routes.go
