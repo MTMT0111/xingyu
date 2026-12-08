@@ -111,7 +111,7 @@ namespace ZhiyiDesktop
 
         }
 
-        internal async Task<string> ModelSettings(string serviceUrl, string key, CancellationToken cancellation, bool verifySaved = false)
+        internal async Task<string> ModelSettings(string serviceUrl, string key, CancellationToken cancellation, bool verifySaved = false, string baseUrl = null, string modelName = null, bool? vision = null)
         {
             var root = ServiceRoot(serviceUrl);
             if (root.Host != "127.0.0.1" && root.Host != "localhost") throw new InvalidOperationException("请连接本机服务后设置密钥。");
@@ -120,7 +120,7 @@ namespace ZhiyiDesktop
             {
                 if (key != null || verifySaved) {
                     request.Headers.Add("X-Zhiyi-Local-Config", "1");
-                    request.Content = new StringContent(json.Serialize(new { apiKey = key, verifyOnly = verifySaved }), Encoding.UTF8, "application/json");
+                    request.Content = new StringContent(json.Serialize(new { apiKey = key, verifyOnly = verifySaved, baseUrl = baseUrl, model = modelName, vision = vision }), Encoding.UTF8, "application/json");
                 }
                 using (var response = await client.SendAsync(request, cancellation)) {
                     var data = json.Deserialize<Dictionary<string, object>>(await response.Content.ReadAsStringAsync());

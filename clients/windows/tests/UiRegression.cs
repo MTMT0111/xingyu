@@ -140,6 +140,23 @@ internal static class UiRegression
             foreach (Control control in settings.Controls) if (control is Panel && ((Panel)control).AutoScroll) viewport = (Panel)control;
             Check(viewport != null, "model settings have a scroll viewport at " + name);
             if (viewport == null) return;
+            var advancedToggle = viewport.Controls["advancedToggle"] as LinkLabel;
+            var advancedPanel = viewport.Controls["advancedPanel"] as Panel;
+            Check(advancedToggle != null && advancedPanel != null, "advanced model controls exist at " + name);
+            if (advancedToggle != null && advancedPanel != null)
+            {
+                Call(settings, "ToggleAdvanced"); Pump(settings);
+                Check(advancedPanel.Visible && advancedToggle.Text.Contains("收起"), "advanced model section expands at " + name);
+                foreach (Control control in advancedPanel.Controls) if (control is TextBox || control is CheckBox)
+                {
+                    viewport.ScrollControlIntoView(control); Pump(settings);
+                    Rectangle advancedBounds = viewport.RectangleToClient(control.Parent.RectangleToScreen(control.Bounds));
+                    Rectangle advancedVisible = Rectangle.Intersect(viewport.ClientRectangle, advancedBounds);
+                    Check(advancedVisible.Height >= control.Height, "advanced field can be scrolled into view: " + (control.AccessibleName ?? control.Text) + " at " + name);
+                }
+                Call(settings, "ToggleAdvanced"); Pump(settings);
+                Check(!advancedPanel.Visible, "advanced model section collapses at " + name);
+            }
             int targets = 0;
             foreach (Control control in viewport.Controls) if (control is TextBox || control is Button)
             {

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
-import { EvidenceCache, saveDeepSeekKey } from '../lib/local-model.mjs';
+import { EvidenceCache, saveDeepSeekKey, saveModelConfig } from '../lib/local-model.mjs';
 import { createServer } from '../server.mjs';
 
 test('evidence reuse is bounded, isolated from mutation and expires without retaining chat context', () => {
@@ -33,6 +33,49 @@ test('key persistence replaces exact assignments while retaining unrelated local
   assert.match(actual, /LLM_MODEL="deepseek-flash"/);
   await assert.rejects(saveDeepSeekKey(path, 'invalid\nOTHER=oops'));
   assert.equal(await readFile(path, 'utf8'), actual);
+});
+
+test('custom model configuration normalizes HTTPS and persists vision without touching other settings', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'zhiyi-custom-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, '.env');
+  await writeFile(path, 'OTHER_KEY="unchanged"\nLLM_VISION="0"\n');
+  await saveModelConfig(path, { apiKey: 'custom-key-1234567890', baseUrl: 'https://llm.example.com/v1/', model: 'qwen-vl-max', vision: true });
+  const actual = await readFile(path, 'utf8');
+  assert.match(actual, /OTHER_KEY="unchanged"/);
+  assert.match(actual, /LLM_BASE_URL="https:\/\/llm\.example\.com\/v1"/);
+  assert.match(actual, /LLM_MODEL="qwen-vl-max"/);
+  assert.match(actual, /LLM_VISION="1"/);
+  assert.equal(actual.match(/LLM_VISION/g).length, 1);
+  await assert.rejects(saveModelConfig(path, { apiKey: 'custom-key-1234567890', baseUrl: 'http://llm.example.com' }), /HTTPS/);
+  await assert.rejects(saveModelConfig(path, { apiKey: 'custom-key-1234567890', baseUrl: 'https://user:pass@llm.example.com' }), /HTTPS/);
+  await assert.rejects(saveModelConfig(path, { apiKey: 'custom-key-1234567890', model: 'bad model name' }), /模型/);
+});
+
+test('the local endpoint accepts a custom HTTPS provider, model and vision flag', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'zhiyi-custom-server-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, '.env'); await writeFile(path, 'OTHER=preserved\n');
+  const urls = [];
+  const server = createServer({ envPath: path, config: { llmKey: '', llmBaseUrl: '', llmModel: '', publicOrigin: '' }, fetchImpl: (url, options) => {
+    urls.push(url);
+    const body = JSON.parse(options.body);
+    assert.equal(body.model, 'qwen-vl-max');
+    assert.equal(body.thinking, undefined);
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
+  } });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => { server.close(); server.closeAllConnections(); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const save = body => fetch(base + '/api/local/model', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zhiyi-Local-Config': '1' }, body: JSON.stringify(body) });
+  const rejected = await save({ apiKey: 'custom-key-1234567890', baseUrl: 'http://llm.example.com' });
+  assert.equal(rejected.status, 400); assert.equal((await rejected.json()).code, 'MODEL_ENDPOINT_INVALID'); assert.equal(urls.length, 0);
+  const saved = await save({ apiKey: 'custom-key-1234567890', baseUrl: 'https://llm.example.com/v1', model: 'qwen-vl-max', vision: true });
+  assert.equal(saved.status, 200);
+  assert.equal(urls[0], 'https://llm.example.com/v1/chat/completions');
+  const env = await readFile(path, 'utf8');
+  assert.match(env, /LLM_BASE_URL="https:\/\/llm\.example\.com\/v1"/);
+  assert.match(env, /LLM_VISION="1"/);
+  const state = await (await fetch(base + '/api/local/model')).json();
+  assert.equal(state.model, 'qwen-vl-max');
+  assert.equal(state.baseUrl, 'https://llm.example.com/v1');
 });
 
 test('local model setup verifies before saving and never returns keys or upstream errors', async t => {

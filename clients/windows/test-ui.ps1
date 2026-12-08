@@ -1,4 +1,4 @@
-param([string]$ClientPath = (Join-Path $PSScriptRoot '..\..\downloads\zhiyi-windows.exe'))
+﻿param([string]$ClientPath = (Join-Path $PSScriptRoot '..\..\downloads\zhiyi-windows.exe'))
 $ErrorActionPreference = 'Stop'
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $output = Join-Path $project 'work\windows-ui-regression.exe'

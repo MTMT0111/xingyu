@@ -98,7 +98,15 @@ namespace ZhiyiDesktop
             };
             timer.Start();
             AttachToWeChat();
-            Shown += delegate { NativeMethods.RegisterHotKey(Handle, 1, 0x4003, (uint)Keys.R); NativeMethods.RegisterHotKey(Handle, 2, 0x4003, (uint)Keys.V); };
+            Shown += delegate {
+                bool toggle = NativeMethods.RegisterHotKey(Handle, 1, 0x4003, (uint)Keys.R);
+                bool capture = NativeMethods.RegisterHotKey(Handle, 2, 0x4003, (uint)Keys.V);
+                if (!toggle || !capture)
+                {
+                    tip.SetToolTip(this, "部分快捷键已被其他程序占用（Ctrl+Alt+R / Ctrl+Alt+V），可直接点击或右键悬浮球操作");
+                    assistant.ShowHotkeyNotice();
+                }
+            };
         }
         internal void Suspend(bool value) { suspended = value; if (value) { menu.Hide(); Hide(); } else { Show(); AttachToWeChat(); } }
         private void AttachToWeChat()
@@ -459,6 +467,13 @@ namespace ZhiyiDesktop
         private void ShowReadEvidence()
         {
             if (currentResult != null) using (var dialog = new EvidenceForm(currentResult)) dialog.ShowDialog(this);
+        }
+
+        internal void ShowHotkeyNotice()
+        {
+            if (status == null || status.IsDisposed) return;
+            status.Text = "部分快捷键已被其他程序占用，可直接点击或右键悬浮球操作。";
+            status.ForeColor = Theme.Muted;
         }
 
         internal void ShowBeside(WeChatWindow window)

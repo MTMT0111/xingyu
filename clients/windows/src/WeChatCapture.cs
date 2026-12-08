@@ -196,8 +196,7 @@ namespace ZhiyiDesktop
             {
                 var root = AutomationElement.FromHandle(window.Handle);
                 var elements = root.FindAll(TreeScope.Descendants, Condition.TrueCondition);
-                int limit = Math.Min(elements.Count, 800);
-                for (int index = 0; index < limit; index++)
+                for (int index = 0; index < elements.Count; index++)
                 {
                     try
                     {
@@ -216,6 +215,12 @@ namespace ZhiyiDesktop
                     }
                     catch { }
                 }
+                // Long chats expose far more than 800 nodes. Keep the newest
+                // visible messages (largest Top) instead of truncating the
+                // document head, then restore top-to-bottom reading order.
+                result.Sort((a, b) => b.Bounds.Top.CompareTo(a.Bounds.Top));
+                if (result.Count > 800) result.RemoveRange(800, result.Count - 800);
+                result.Reverse();
             }
             catch { }
             return result;

@@ -1,4 +1,4 @@
-param([ValidatePattern('^[A-Za-z0-9_-]+\.exe$')][string]$OutputName = 'zhiyi-windows.exe')
+﻿param([ValidatePattern('^[A-Za-z0-9_-]+\.exe$')][string]$OutputName = 'zhiyi-windows.exe')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $compiler = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
