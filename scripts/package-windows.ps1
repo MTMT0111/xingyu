@@ -14,6 +14,8 @@ New-Item -ItemType Directory -Path $offline -Force | Out-Null
 foreach ($name in @('index.html','showcase.html','showcase.css','showcase.js','text-demo.html','styles.css','demo.js','history.js','app.js')) {
     Copy-Item -LiteralPath (Join-Path $project ('site\' + $name)) -Destination $offline
 }
+$siteImages = Join-Path $project 'site\images'
+if (Test-Path -LiteralPath $siteImages) { Copy-Item -LiteralPath $siteImages -Destination $offline -Recurse }
 if ((Get-Content -LiteralPath (Join-Path $offline 'app.js') -Raw) -notmatch 'const staticDemo = true;') { throw 'Offline demo must not call the live backend.' }
 $demo = Join-Path $stage 'zhiyi-offline-demo'
 New-Item -ItemType Directory -Path $demo -Force | Out-Null

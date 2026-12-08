@@ -1,6 +1,6 @@
 # 知意 · Windows 本机体验
 
-公开展示页：https://mtmt0111.github.io/xingyu/showcase.html
+公开展示页：https://mtmt0111.github.io/xingyu/
 
 ## 不安装，先看效果
 

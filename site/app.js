@@ -3,6 +3,7 @@
 const $ = id => document.getElementById(id);
 if (new URLSearchParams(location.search).get('host') === 'android') document.body.dataset.host = 'android';
 const staticDemo = true;
+const staticMediaNote = '当前网页仅离线演示本地文字规则；图片、公众号正文及最高 512 MiB / 4K 分段长视频分析请使用 Windows 本机包。';
 const inWechatBrowser = /MicroMessenger/i.test(navigator.userAgent);
 if (inWechatBrowser) document.body.dataset.client = 'wechat';
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
@@ -586,7 +587,7 @@ function mediaError() {
 }
 
 function updateMediaNotice() {
-  const notice = mediaError();
+  const notice = staticDemo ? staticMediaNote : mediaError();
   $('media-note').hidden = !notice;
   $('media-note').textContent = notice;
 }
@@ -944,6 +945,18 @@ $('clear-history').addEventListener('click', () => {
 $('retry-init').addEventListener('click', initialize);
 window.addEventListener('pagehide', saveDraft);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
+// The published page only demonstrates local text rules; media needs the Windows package.
+if (staticDemo) {
+  const attachmentTools = document.querySelector('.attachment-tools');
+  if (attachmentTools) { attachmentTools.hidden = true; attachmentTools.style.display = 'none'; }
+  const attachmentInput = $('attachment-input');
+  if (attachmentInput) attachmentInput.disabled = true;
+  const mediaNote = $('media-note');
+  if (mediaNote) {
+    mediaNote.hidden = false;
+    mediaNote.textContent = staticMediaNote;
+  }
+}
 restoreDraft();
 renderHistory();
 countInput();

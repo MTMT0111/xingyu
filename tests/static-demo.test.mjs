@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
@@ -62,4 +62,38 @@ test('local history keeps safe summaries and the latest 20 replies', async () =>
   assert.throws(() => history.add(storage, { id: 'unsafe', createdAt: 1, recipient: 'stranger', tone: 'warm', source: '', summary: '', possibleMeanings: [], replyTip: '', reply: '' }));
   history.clear(storage);
   assert.equal(history.read(storage).length, 0);
+});
+
+test('showcase ships real screenshots, share metadata and WebView-safe scripts', async () => {
+  const [index, demo, app] = await Promise.all([
+    readFile(new URL('../site/index.html', import.meta.url), 'utf8'),
+    readFile(new URL('../site/text-demo.html', import.meta.url), 'utf8'),
+    readFile(new URL('../site/app.js', import.meta.url), 'utf8')
+  ]);
+  for (const image of ['wechat-floating-entry.jpg', 'windows-result.jpg', 'windows-evidence.jpg']) {
+    assert.match(index, new RegExp('src="\\./images/' + image.replace('.', '\\.') + '"'));
+    assert.ok((await stat(new URL('../site/images/' + image, import.meta.url))).size < 90 * 1024, image + ' must stay under 90 KiB');
+  }
+  assert.match(index, /property="og:title"/);
+  assert.match(index, /property="og:image" content="https:\/\/mtmt0111\.github\.io\/xingyu\/images\/windows-result\.jpg"/);
+  assert.match(index, /rel="icon"/);
+  assert.match(index, /width="933" height="527" loading="lazy"/);
+  assert.match(demo, /property="og:url" content="https:\/\/mtmt0111\.github\.io\/xingyu\/text-demo\.html"/);
+  assert.match(demo, /href="\.\/index\.html"/);
+  assert.doesNotMatch(demo, /showcase\.html/);
+  assert.match(app, /const staticDemo = true;/);
+  assert.doesNotMatch(app, /\?\.|\?\?/, 'Android 9 WebView 68 must parse the showcase script');
+});
+
+test('showcase and app styles keep helper text at 12px or larger with darker muted tokens', async () => {
+  const [showcase, styles, publicStyles] = await Promise.all([
+    readFile(new URL('../site/showcase.css', import.meta.url), 'utf8'),
+    readFile(new URL('../site/styles.css', import.meta.url), 'utf8'),
+    readFile(new URL('../public/styles.css', import.meta.url), 'utf8')
+  ]);
+  for (const css of [showcase, styles, publicStyles]) assert.doesNotMatch(css, /font-size:\s*(?:9|10|11)px/);
+  assert.match(showcase, /--muted:#525f59/);
+  assert.match(showcase, /summary:after\{[^}]*color:#4f5d56/);
+  assert.match(styles, /textarea::placeholder\s*\{\s*color:\s*#59656f/);
+  assert.match(publicStyles, /\.counter\s*\{[^}]*color:\s*#59656f/);
 });

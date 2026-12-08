@@ -6,6 +6,11 @@
   <meta name="theme-color" content="#f8f8f4">
   <meta name="description" content="从微信分享文字、文章、图片或短视频，读懂内容，再写一段自然、有分寸的回复。">
   <title>知意 · 微信沟通助手</title>
+  <meta property="og:title" content="知意 · 微信沟通助手">
+  <meta property="og:description" content="粘贴一条微信消息或公众号链接，先读懂对方，再写一句自然、有分寸的回复。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mtmt0111.github.io/xingyu/text-demo.html">
+  <meta property="og:image" content="https://mtmt0111.github.io/xingyu/images/windows-result.jpg">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23286b54'/%3E%3Cpath d='M8 9h24v17H19l-8 6v-6H8Z' fill='white'/%3E%3Cpath d='M13 14h14v2H13Zm0 6h9v2H13Z' fill='%23286b54'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
   <script src="./demo.js"></script>
@@ -21,7 +26,7 @@
       </div>
       <span id="mode-label"><i aria-hidden="true"></i>本地示例 · 非实时 AI</span>
     </section>
-    <p class="plugin-lead">把对方发来的内容放进来，一起想一句合适的回复。 <a href="./showcase.html">查看真实视频分析与本机体验包 →</a></p>
+    <p class="plugin-lead">把对方发来的内容放进来，一起想一句合适的回复。 <a href="./index.html">查看真实视频分析与本机体验包 →</a></p>
 
     <ol class="workflow sr-only" aria-label="回复的三个步骤">
       <li id="step-input" aria-current="step"><span>1</span>放入内容</li>
@@ -52,16 +57,16 @@
 
         <label for="source-text" class="sr-only">微信中的文字、公众号正文或链接</label>
         <div class="source-wrap">
-          <textarea id="source-text" rows="5" placeholder="粘贴一条消息、公众号链接，或添加对方分享的图片和视频…" aria-describedby="source-counter"></textarea>
+          <textarea id="source-text" rows="5" placeholder="粘贴一条消息或公众号链接……" aria-describedby="source-counter"></textarea>
           <span id="source-counter" class="counter">0 / 6000</span>
         </div>
         <div class="draft-row"><span id="draft-status" role="status">草稿仅在当前标签页暂存</span><button id="clear-draft" type="button" disabled>清空</button></div>
 
         <div class="attachment-tools">
-          <div><strong>图片或短视频</strong><span>截图 ≤4 MB · 视频 ≤20 MB / 60 秒</span></div>
+          <div><strong>图片或短视频</strong><span>当前网页仅离线演示本地文字规则；图片、公众号正文及最高 512 MiB / 4K 分段长视频分析请使用 Windows 本机包</span></div>
           <button class="file-button" id="choose-attachment" type="button">添加附件</button>
           <input id="attachment-input" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.jpg,.jpeg,.png,.webp,.mp4,.webm,.mov" aria-describedby="attachment-help">
-          <p id="attachment-help" class="sr-only">可以选择一张图片，或一段 20 MB、60 秒以内的短视频。</p>
+          <p id="attachment-help" class="sr-only">当前网页不接收附件；图片和长视频分析请使用 Windows 本机包。</p>
         </div>
         <div id="attachment-preview" class="attachment-preview" hidden>
           <div class="attachment-heading"><span id="attachment-name"></span><button id="remove-attachment" type="button" aria-label="移除附件">移除</button></div>
