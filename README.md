@@ -84,7 +84,7 @@
 
 1. 从 [本仓库 Releases](https://github.com/MTMT0111/xingyu/releases/latest) 下载并完整解压 `zhiyi-windows-local.zip`。
 2. 安装 Node.js 22+；视频分析另需 Python 3.11 / 3.12。运行 `setup.cmd`，按提示配置依赖和语音模型。
-3. 运行 `start-local.cmd`。悬浮窗中打开 **服务 → DeepSeek 密钥 · 配置 / 更换**，填写自己的密钥后点“验证并保存新密钥”。
+3. 运行 `start-local.cmd`。悬浮窗中打开 **服务 → DeepSeek 密钥 · 配置 / 更换**，填写自己的密钥后点“验证并保存新密钥”。默认使用 DeepSeek Flash；设置窗底部「高级」可改为任意兼容 OpenAI 协议的 HTTPS 服务地址、模型名与视觉支持。
 4. 要读取视频号与评论，再下载同一 Release 的 `zhiyi-wechat-connector.zip`，把 `connector` 文件夹放入本机包，运行 `enable-wechat.cmd`。它会说明 SunnyRoot 证书和本机代理的变更，由设备本人确认后启用。
 
 <img src="screenshots/windows-key-settings.png" width="410" alt="真实密钥验证成功界面：显示验证成功、模型和时间；密钥不会回显">
