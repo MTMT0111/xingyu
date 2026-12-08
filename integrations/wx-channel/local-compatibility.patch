@@ -54,10 +54,10 @@ index 88fad13..c30f91c 100644
        __wx_channels_store__.rawProfile = profile;
 diff --git a/internal/handlers/captured_feeds.go b/internal/handlers/captured_feeds.go
 new file mode 100644
-index 0000000..99d926e
+index 0000000..f5b95a0
 --- /dev/null
 +++ b/internal/handlers/captured_feeds.go
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,74 @@
 +package handlers
 +
 +import (
@@ -67,6 +67,7 @@ index 0000000..99d926e
 +	"sync"
 +	"time"
 +
++	"wx_channel/internal/config"
 +	"wx_channel/internal/response"
 +)
 +
@@ -107,6 +108,20 @@ index 0000000..99d926e
 +}
 +
 +func HandleCapturedFeeds(w http.ResponseWriter, r *http.Request) {
++	secret := ""
++	if cfg := config.Get(); cfg != nil {
++		secret = cfg.SecretToken
++	}
++	handleCapturedFeeds(w, r, secret)
++}
++
++func handleCapturedFeeds(w http.ResponseWriter, r *http.Request, secret string) {
++	// The page receives only the derived report token, which must not read
++	// this endpoint; the local bridge still uses the master token.
++	if secret != "" && r.Header.Get("X-Local-Auth") != secret {
++		response.ErrorWithStatus(w, http.StatusUnauthorized, 401, "unauthorized")
++		return
++	}
 +	if r.Method != http.MethodGet {
 +		response.ErrorWithStatus(w, http.StatusMethodNotAllowed, 405, "GET required")
 +		return
@@ -119,10 +134,10 @@ index 0000000..99d926e
 +}
 diff --git a/internal/handlers/captured_feeds_test.go b/internal/handlers/captured_feeds_test.go
 new file mode 100644
-index 0000000..d7aee8c
+index 0000000..e9ef4ac
 --- /dev/null
 +++ b/internal/handlers/captured_feeds_test.go
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,66 @@
 +package handlers
 +
 +import (
@@ -168,8 +183,29 @@ index 0000000..d7aee8c
 +		t.Fatal("accepted mutation")
 +	}
 +}
++
++func TestCapturedFeedsRejectReportTokenButAcceptMasterToken(t *testing.T) {
++	capturedFeeds.items = nil
++	t.Cleanup(func() { capturedFeeds.items = nil })
++	secret := "master-secret"
++	report := deriveReportToken(secret)
++	rec := httptest.NewRecorder()
++	request := httptest.NewRequest("GET", "/api/local/captured-feeds", nil)
++	request.Header.Set("X-Local-Auth", report)
++	handleCapturedFeeds(rec, request, secret)
++	if rec.Code != 401 {
++		t.Fatalf("report token must not read captured feeds: %d", rec.Code)
++	}
++	rec = httptest.NewRecorder()
++	request = httptest.NewRequest("GET", "/api/local/captured-feeds", nil)
++	request.Header.Set("X-Local-Auth", secret)
++	handleCapturedFeeds(rec, request, secret)
++	if rec.Code != 200 {
++		t.Fatalf("master token rejected: %d", rec.Code)
++	}
++}
 diff --git a/internal/handlers/script.go b/internal/handlers/script.go
-index b225a90..876ec7b 100644
+index b225a90..2ce6c6b 100644
 --- a/internal/handlers/script.go
 +++ b/internal/handlers/script.go
 @@ -2,6 +2,9 @@ package handlers
@@ -191,7 +227,7 @@ index b225a90..876ec7b 100644
  	coreJS                []byte
  	decryptJS             []byte
  	downloadJS            []byte
-@@ -46,6 +51,28 @@ type ScriptHandler struct {
+@@ -46,6 +51,31 @@ type ScriptHandler struct {
  
  var officialAccountCSPNoncePattern = regexp.MustCompile(`(?i)(?:'nonce-|nonce-)([^'";\s]+)`)
  
@@ -210,17 +246,20 @@ index b225a90..876ec7b 100644
 +// profileAuthorized accepts the master token (local tools) or the derived
 +// report token (the proxied page). Other handlers still compare only the
 +// master token, so a leaked report token cannot read any other endpoint.
-+func profileAuthorized(secret, provided string) bool {
++func profileAuthorized(secret, provided, method string) bool {
 +	if secret == "" {
 +		return true
 +	}
-+	return provided == secret || provided == deriveReportToken(secret)
++	if provided == secret {
++		return true
++	}
++	return method == "POST" && provided == deriveReportToken(secret)
 +}
 +
  // SetOfficialAccountScript enables the isolated public-account page injection.
  func (h *ScriptHandler) SetOfficialAccountScript(script []byte, origin, token string) {
  	if h == nil {
-@@ -58,7 +85,13 @@ func (h *ScriptHandler) SetOfficialAccountScript(script []byte, origin, token st
+@@ -58,7 +88,13 @@ func (h *ScriptHandler) SetOfficialAccountScript(script []byte, origin, token st
  
  // NewScriptHandler 创建脚本处理器
  func NewScriptHandler(cfg *config.Config, coreJS, decryptJS, downloadJS, homeJS, feedJS, profileJS, batchDownloadJS, zipJS, fileSaverJS, mittJS, eventbusJS, utilsJS, apiClientJS, keepAliveJS []byte, version string) *ScriptHandler {
@@ -234,7 +273,7 @@ index b225a90..876ec7b 100644
  		coreJS:          coreJS,
  		decryptJS:       decryptJS,
  		downloadJS:      downloadJS,
-@@ -149,6 +182,9 @@ func (h *ScriptHandler) HandleHTMLResponse(Conn *SunnyNet.HttpConn, host, path s
+@@ -149,6 +185,9 @@ func (h *ScriptHandler) HandleHTMLResponse(Conn *SunnyNet.HttpConn, host, path s
  		// 根据页面路径注入不同的脚本
  		injectedScripts := h.buildInjectedScripts(path)
  		html = strings.Replace(html, "<head>", "<head>\n"+injectedScripts, 1)
@@ -244,7 +283,7 @@ index b225a90..876ec7b 100644
  		utils.LogFileInfo("页面已成功加载！")
  		utils.LogFileInfo("已添加视频缓存监控和提醒功能")
  		utils.LogFileInfo("[页面加载] 视频号页面已加载 | Host=%s | Path=%s", host, path)
-@@ -316,7 +352,12 @@ func (h *ScriptHandler) buildInjectedScripts(path string) string {
+@@ -316,7 +355,12 @@ func (h *ScriptHandler) buildInjectedScripts(path string) string {
  	savePageContentScript := h.getSavePageContentScript()
  
  	// 基础脚本（所有页面都需要）
@@ -260,10 +299,10 @@ index b225a90..876ec7b 100644
  	var pageSpecificScripts string
 diff --git a/internal/handlers/script_local_auth_test.go b/internal/handlers/script_local_auth_test.go
 new file mode 100644
-index 0000000..0d91c89
+index 0000000..00791b7
 --- /dev/null
 +++ b/internal/handlers/script_local_auth_test.go
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,60 @@
 +package handlers
 +
 +import (
@@ -305,24 +344,27 @@ index 0000000..0d91c89
 +
 +func TestProfileAcceptsOnlyMasterOrReportToken(t *testing.T) {
 +	secret := "master-secret"
-+	if !profileAuthorized(secret, secret) {
++	if !profileAuthorized(secret, secret, "GET") {
 +		t.Fatal("master token rejected")
 +	}
-+	if !profileAuthorized(secret, deriveReportToken(secret)) {
++	if !profileAuthorized(secret, deriveReportToken(secret), "POST") {
 +		t.Fatal("report token rejected")
 +	}
-+	if profileAuthorized(secret, "unrelated-token") {
++	if profileAuthorized(secret, deriveReportToken(secret), "GET") {
++		t.Fatal("report token must be write-only")
++	}
++	if profileAuthorized(secret, "unrelated-token", "POST") {
 +		t.Fatal("unrelated token accepted")
 +	}
-+	if profileAuthorized(secret, "") {
++	if profileAuthorized(secret, "", "POST") {
 +		t.Fatal("empty token accepted")
 +	}
-+	if !profileAuthorized("", "") {
++	if !profileAuthorized("", "", "GET") {
 +		t.Fatal("disabled auth should accept an empty token")
 +	}
 +}
 diff --git a/internal/handlers/video_handler.go b/internal/handlers/video_handler.go
-index 67ab0e0..c72eaca 100644
+index 67ab0e0..5701eb6 100644
 --- a/internal/handlers/video_handler.go
 +++ b/internal/handlers/video_handler.go
 @@ -27,8 +27,8 @@ func (h *APIHandler) HandleProfile(Conn *SunnyNet.HttpConn) bool {
@@ -332,7 +374,7 @@ index 67ab0e0..c72eaca 100644
 -	if h.getConfig() != nil && h.getConfig().SecretToken != "" {
 -		if Conn.Request.Header.Get("X-Local-Auth") != h.getConfig().SecretToken {
 +	if h.getConfig() != nil {
-+		if !profileAuthorized(h.getConfig().SecretToken, Conn.Request.Header.Get("X-Local-Auth")) {
++		if !profileAuthorized(h.getConfig().SecretToken, Conn.Request.Header.Get("X-Local-Auth"), Conn.Request.Method) {
  			headers := http.Header{}
  			headers.Set("Content-Type", "application/json")
  			headers.Set("X-Content-Type-Options", "nosniff")
