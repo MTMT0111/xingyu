@@ -34,7 +34,7 @@ foreach ($entry in @('setup','start-local','stop-local','enable-wechat','disable
 $connector = Join-Path $stage 'optional\connector'
 New-Item -ItemType Directory -Path $connector -Force | Out-Null
 $binary = Join-Path $project 'work\wx-channel\wx_channel-local.exe'
-if ((Get-FileHash -LiteralPath $binary).Hash -ne '0EA35164B9149DAB145FDAD8E58EA8D3B1A98692E9CB766CC512909575E7F3CB') { throw 'Unexpected connector binary.' }
+if ((Get-FileHash -LiteralPath $binary).Hash -ne 'B1127C6A68D4AF2DC16022E89BE631B787CD51B2F5FA531FC7B356CD4D2BA0C5') { throw 'Unexpected connector binary.' }
 Copy-Item -LiteralPath $binary -Destination $connector
 Get-ChildItem -LiteralPath (Join-Path $project 'integrations\wx-channel') -File | Copy-Item -Destination $connector
 Compress-Archive -LiteralPath $app -DestinationPath (Join-Path $stage 'zhiyi-windows-local.zip') -CompressionLevel Optimal

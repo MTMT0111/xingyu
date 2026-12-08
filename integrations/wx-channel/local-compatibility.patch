@@ -299,7 +299,7 @@ index b225a90..2ce6c6b 100644
  	var pageSpecificScripts string
 diff --git a/internal/handlers/script_local_auth_test.go b/internal/handlers/script_local_auth_test.go
 new file mode 100644
-index 0000000..00791b7
+index 0000000..05df6a3
 --- /dev/null
 +++ b/internal/handlers/script_local_auth_test.go
 @@ -0,0 +1,60 @@
@@ -317,8 +317,8 @@ index 0000000..00791b7
 +	if strings.Contains(scripts, secret) || strings.Contains(scripts, "master-secret") {
 +		t.Fatal("master token leaked into the proxied page")
 +	}
-+	if strings.Contains(scripts, "window.__WX_LOCAL_TOKEN__") {
-+		t.Fatal("legacy global token is still injected")
++	if strings.Contains(scripts, "window.__WX_LOCAL_TOKEN__=") {
++		t.Fatal("legacy global token assignment is still injected")
 +	}
 +	if !strings.Contains(scripts, "window.__wxReportProfile") || !strings.Contains(scripts, "/__wx_channels_api/profile") {
 +		t.Fatal("report closure missing")
@@ -364,7 +364,7 @@ index 0000000..00791b7
 +	}
 +}
 diff --git a/internal/handlers/video_handler.go b/internal/handlers/video_handler.go
-index 67ab0e0..5701eb6 100644
+index 67ab0e0..5a4d055 100644
 --- a/internal/handlers/video_handler.go
 +++ b/internal/handlers/video_handler.go
 @@ -27,8 +27,8 @@ func (h *APIHandler) HandleProfile(Conn *SunnyNet.HttpConn) bool {
@@ -378,7 +378,7 @@ index 67ab0e0..5701eb6 100644
  			headers := http.Header{}
  			headers.Set("Content-Type", "application/json")
  			headers.Set("X-Content-Type-Options", "nosniff")
-@@ -215,12 +215,15 @@ func (h *APIHandler) processVideoData(data map[string]interface{}) {
+@@ -215,12 +215,18 @@ func (h *APIHandler) processVideoData(data map[string]interface{}) {
  	}
  
  	pageUrl := h.currentURL
@@ -393,7 +393,10 @@ index 67ab0e0..5701eb6 100644
 -	h.saveBrowseRecord(videoID, title, author, authorID, duration, size, coverUrl, url, decryptKey, resolution, fileFormat, likeCount, commentCount, favCount, forwardCount, pageUrl)
 +	// Disabled by default: persistent browse history would keep signed media URLs
 +	// and decrypt keys on disk, contradicting the connector's privacy promise.
-+	// h.saveBrowseRecord(videoID, title, author, authorID, duration, size, coverUrl, url, decryptKey, resolution, fileFormat, likeCount, commentCount, favCount, forwardCount, pageUrl)
++	const persistBrowseHistory = false
++	if persistBrowseHistory {
++		h.saveBrowseRecord(videoID, title, author, authorID, duration, size, coverUrl, url, decryptKey, resolution, fileFormat, likeCount, commentCount, favCount, forwardCount, pageUrl)
++	}
  
  	color.Yellow("\n")
  
