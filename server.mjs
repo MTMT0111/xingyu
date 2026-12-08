@@ -18,11 +18,7 @@ const staticFiles = new Map([
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/demo.js', ['demo.js', 'text/javascript; charset=utf-8']],
   ['/history.js', ['history.js', 'text/javascript; charset=utf-8']],
-  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
-  ['/assets/starry-night.jpg', ['assets/starry-night.jpg', 'image/jpeg']],
-  ['/assets/rose-atelier.svg', ['assets/rose-atelier.svg', 'image/svg+xml']],
-  ['/assets/MaShanZheng-Regular.woff2', ['assets/MaShanZheng-Regular.woff2', 'font/woff2']],
-  ['/assets/LXGWWenKai-Regular.woff2', ['assets/LXGWWenKai-Regular.woff2', 'font/woff2']]
+  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']]
 ]);
 
 function settings() {

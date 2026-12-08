@@ -22,7 +22,7 @@
 
 本轮没有重新运行Android实体机或小程序真机验收；Android安装包未修改，其WebView从服务地址加载新版界面。此前模拟器、Android构建和签名结果仅代表对应报告时间，不能等同本轮物理微信测试。
 
-公开 Demo 已部署到 GitHub Pages（公开仓库提交 `6ad06ed`），线上 Android/iPhone 微信 User-Agent 与触控视口的加载、生成、编辑、手动复制、历史恢复及44px触控检查均通过；这是浏览器模拟，不是真实手机。机器记录见 `wechat-web-test-results.json`。
+公开 Demo 已部署到 GitHub Pages（公开仓库提交 `6ad06ed`），线上 Android/iPhone 微信 User-Agent 与触控视口的加载、生成、编辑、手动复制、历史恢复及44px触控检查均通过；这是浏览器模拟，不是真实手机。机器记录见 `docs/benchmarks/wechat-web-test-results.json`。
 
 ## Android 系统分享接收增补
 
@@ -71,7 +71,7 @@
 
 复现步骤见 [本地部署与安卓演示](docs/本地部署与安卓演示.md)。Android Debug 允许的 HTTP 例外仅是 ADB 转发所用的 `127.0.0.1:4173`，Release 仍要求 HTTPS。页面的 sessionStorage 草稿仍只在当前标签页暂存；新增 localStorage 历史最多保留 20 条、每条原文最多 600 字，含摘要、理解、回复与对象/语气，不保存附件、截图或完整 OCR 证据，可单条继续编辑或全部清空。浏览器回归覆盖编辑稿持久化与恢复。WebView 68 兼容修复不增加新依赖。
 
-真实案例包含关心、邀约、长文、健康说法、含义不明、图片与有声视频。2026-10-20 最终一轮文字生成耗时 1.11–1.55 秒，图片 2.52 秒，视频 5.76 秒；只代表本次样例和网络。视频实际执行本地抽帧与语音识别，并使用真实云视觉与 LLM。编辑后剪贴板与完整编辑文本一致，比较仅统一 Windows CRLF 换行，不裁剪空白；还检查健康说法与未知内容的回复边界。七个合成样例及规则检查不能证明普遍语义准确率，真实用户媒体、不同手机编码与微信交接仍需验证。结果见 `live-test-results.json`。
+真实案例包含关心、邀约、长文、健康说法、含义不明、图片与有声视频。2026-10-20 最终一轮文字生成耗时 1.11–1.55 秒，图片 2.52 秒，视频 5.76 秒；只代表本次样例和网络。视频实际执行本地抽帧与语音识别，并使用真实云视觉与 LLM。编辑后剪贴板与完整编辑文本一致，比较仅统一 Windows CRLF 换行，不裁剪空白；还检查健康说法与未知内容的回复边界。七个合成样例及规则检查不能证明普遍语义准确率，真实用户媒体、不同手机编码与微信交接仍需验证。结果见 `docs/benchmarks/live-test-results.json`。
 
 ## 历史结果与证据（本轮改动之前）
 
@@ -80,7 +80,7 @@
 | npm test | 当时完整回归 44 项通过 | 文字、文章、媒体接口及访问边界；上游为模拟服务 |
 | 干净目录安装 | 5.0.0 ZIP 安装 7 包，独立进程启动通过 | 依赖和启动命令可复现；6.0 未改 Node 运行依赖，未重复干净安装验证 |
 | 浏览器回归 | 当时 41 组通过 | 文字、附件、文章、编辑复制、系统分享、双端原生桥接、错误恢复及小屏布局；云响应与分享 SDK 为模拟 |
-| Android 构建 | assembleDebug、5 项 JUnit、APK 签名校验通过 | 实际编译官方 SDK 和原生客户端；并非真机微信验收，详细记录见 native-build-results.json |
+| Android 构建 | assembleDebug、5 项 JUnit、APK 签名校验通过 | 实际编译官方 SDK 和原生客户端；并非真机微信验收，详细记录见 docs/benchmarks/native-build-results.json |
 | iOS 源码 | 19 项静态检查通过，已写 10 个 XCTest 方法 | Windows 未执行 Xcode 编译、签名或 XCTest，没有 IPA |
 | npm run test:video | 真实本地视频处理通过 | Python 解码、6 帧提取、Whisper 中文转写、取消及清理；三次云调用为测试数据 |
 | DeepSeek 独立实测 | 文字与合成图片真实调用通过，HTTP 200 | 使用用户确认的官方密钥，响应通过现有结构校验；不是完整 Jev 链路 |
@@ -90,7 +90,7 @@
 | 免费试用本机保护 | 11 项通过，0 次模型调用 | 独立 127.0.0.1:4174 的鉴权、私有文件隔离和来源拒绝；测试后端口关闭，公网仍未启动 |
 | Kiro 实际审阅 | 403，账号暂时锁定 | 已登录及发起请求，未完成模型审阅或代码生成 |
 
-机器报告：browser-test-results.json、native-build-results.json、clients/ios/source-validation-results.json、deepseek-test-results.json、local-video-test-results.json、live-test-results.json、article-live-test-results.json、install-smoke-results.json。每份报告的 `mocked`、`blocked`、`fullLiveModelPass` 和设备字段都按各自范围解读；本轮 `live-test-results.json` 为真实 LLM 7/7 通过，但不代表 Jev 或实体微信通过。
+机器报告：docs/benchmarks/browser-test-results.json、docs/benchmarks/native-build-results.json、clients/ios/source-validation-results.json、docs/benchmarks/deepseek-test-results.json、docs/benchmarks/local-video-test-results.json、docs/benchmarks/live-test-results.json、docs/benchmarks/article-docs/benchmarks/live-test-results.json、docs/benchmarks/install-smoke-results.json。每份报告的 `mocked`、`blocked`、`fullLiveModelPass` 和设备字段都按各自范围解读；本轮 `docs/benchmarks/live-test-results.json` 为真实 LLM 7/7 通过，但不代表 Jev 或实体微信通过。
 
 ## 实际本地视频测试
 
@@ -150,7 +150,7 @@ LLM 或媒体失败会明确报错，不替换成模板。Jev 不可用时明确
 
 免费试用工具 cloudflared 已下载并校验。2026-10-16 实际运行启动器后，官方客户端在 `api.trycloudflare.com/tunnel` 域名申请阶段等待响应超时；启动器自动停止相关进程，未留下 4174 监听或口令状态文件。公网 HTTPS 地址尚未创建，不能算部署成功。后续步骤与待办以 README.md 为准。
 
-`free-trial-test-results.json` 记录 11 项实际本机保护检查：未认证页面和配置均 401；认证后均 200；5 个私有路径均 404；错误 Host 和 Origin 均 403。试用启动器仅通过 PowerShell 语法检查，实际取得域名、HTTPS 自检、手机可达性和停止流程尚未执行，不能标成公网验收通过。
+`docs/benchmarks/free-trial-test-results.json` 记录 11 项实际本机保护检查：未认证页面和配置均 401；认证后均 200；5 个私有路径均 404；错误 Host 和 Origin 均 403。试用启动器仅通过 PowerShell 语法检查，实际取得域名、HTTPS 自检、手机可达性和停止流程尚未执行，不能标成公网验收通过。
 
 尚无 HTTPS 部署和 iOS/Android 微信真机验收；不能称为已接入私人微信的插件。用户现已确认个人主体不能创建移动应用，SDK 所需 AppID 路线受资格阻碍，本阶段不继续申请。Android 通用系统分享不依赖 AppID，但本轮原生“发送”仍需在实体微信验证；未来具备资格时再评估平台登记和客户端签名，具体见 CLIENTS.md。
 

@@ -537,10 +537,11 @@ test('static files are served from a whitelist without source or secret leakage'
   const history = await app.get('/history.js');
   assert.equal(history.status, 200);
   assert.match(history.headers.get('content-type'), /text\/javascript/);
-  const illustration = await app.get('/assets/starry-night.jpg');
-  assert.equal(illustration.status, 200);
-  assert.match(illustration.headers.get('content-type'), /image\/jpeg/);
-  assert.ok((await illustration.arrayBuffer()).byteLength > 1000);
+  const stylesheet = await app.get('/styles.css');
+  assert.equal(stylesheet.status, 200);
+  assert.match(stylesheet.headers.get('content-type'), /text\/css/);
+  assert.ok((await stylesheet.text()).length > 1000);
+  assert.equal((await app.get('/assets/starry-night.jpg')).status, 404);
   for (const path of ['/.env', '/server.mjs', '/lib/translate.mjs', '/package.json', '/..%2fserver.mjs', '/%2e%2e/server.mjs']) {
     const result = await rawGet(app.base, path);
     assert.ok([400, 403, 404].includes(result.status), `${path}: ${result.status}`);

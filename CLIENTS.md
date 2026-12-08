@@ -66,7 +66,7 @@ Windows 使用步骤见 clients/windows/README.md；移动端步骤分别见 cli
 
 Android 使用 SDK transaction 关联回调。iOS SDK 响应没有 transaction：正常阶段只允许一个待返回请求；发生未知结果后停止归因迟到回调，后续仅报告 SDK 是否接受交接，避免把旧响应当成新分享结果。请以微信聊天中实际显示为准。
 
-2026-10-11 已在 MEmu Android 9 通过 ADB 安装并验收旧版“`ACTION_SEND` / `ACTION_PROCESS_TEXT` → 确认导入 → 真实生成 → 编辑 → 复制 → 返回来源”闭环，运行记录见 `clients/android/usb-demo-test-results.json`。`native-build-results.json` 中的设备数量只是更早的构建时快照，不能用来判断后续运行时的设备连接状态。
+2026-10-11 已在 MEmu Android 9 通过 ADB 安装并验收旧版“`ACTION_SEND` / `ACTION_PROCESS_TEXT` → 确认导入 → 真实生成 → 编辑 → 复制 → 返回来源”闭环，运行记录见 `clients/android/usb-demo-test-results.json`。`docs/benchmarks/native-build-results.json` 中的设备数量只是更早的构建时快照，不能用来判断后续运行时的设备连接状态。
 
 2026-10-17 在同一 Android 9 / MEmu / WebView 68 环境安装当前包与官方微信 8.0.79：用户同意和系统授权流程通过；悬浮球只在微信前台显示；点击读取登录页暴露的“登录 / 注册 / 语言”，页面先显示未上传确认卡，确认后真实 DeepSeek 生成回复，“复制返回”结束知意并回到微信，悬浮球再次出现。运行记录见 `clients/android/wechat-bubble-test-results.json`。
 

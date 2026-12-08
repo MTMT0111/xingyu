@@ -63,6 +63,6 @@ try {
     report.status = report.cases.length === 2 && report.cases.every(item => item.status === 'passed') ? 'passed' : 'failed';
   }
 } catch (error) { report.status = 'failed'; report.failure = category(error); }
-await writeFile(new URL('../deepseek-test-results.json', import.meta.url), JSON.stringify(report, null, 2) + '\n');
+await writeFile(new URL('../docs/benchmarks/deepseek-test-results.json', import.meta.url), JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify(report));
 if (report.status !== 'passed') process.exitCode = 2;

@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm test
+      - name: Static demo guards
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile, readdir, stat } from 'node:fs/promises';
+          import { join } from 'node:path';
+
+          const app = await readFile('site/app.js', 'utf8');
+          const publicApp = await readFile('public/app.js', 'utf8');
+          if (!app.includes('const staticDemo = true;')) throw new Error('site/app.js must keep const staticDemo = true;');
+          for (const [name, source] of [['site/app.js', app], ['public/app.js', publicApp]]) {
+            if (/\?\.|\?\?/.test(source)) throw new Error(name + ' must stay ES2018-compatible for Android 9 WebView 68');
+          }
+
+          async function size(path) {
+            let total = 0;
+            for (const entry of await readdir(path, { withFileTypes: true })) {
+              const child = join(path, entry.name);
+              total += entry.isDirectory() ? await size(child) : (await stat(child)).size;
+            }
+            return total;
+          }
+
+          const bytes = await size('site');
+          if (bytes > 512 * 1024) throw new Error('site/ must stay under 512 KiB, got ' + bytes);
+          console.log('site/ ' + Math.round(bytes / 1024) + ' KiB; static demo guards passed');
+          NODE

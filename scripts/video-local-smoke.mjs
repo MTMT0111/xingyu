@@ -127,7 +127,7 @@ try {
     cleanup: { ownedTemporaryDirectories: spawned.length, ownedDirectoriesRemaining: 0, unrelatedDirectoriesTouched: false, preexistingDirectories: beforeDirectories.size, afterDirectories: afterDirectories.size },
     limitations: ['ASR transcript contains homophone errors; users should be allowed to review it.', 'No real cloud provider was contacted in this test.', 'This test does not validate WeChat on a physical phone.']
   };
-  await writeFile(resolve(project, 'local-video-test-results.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
+  await writeFile(resolve(project, 'docs/benchmarks/local-video-test-results.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
   console.log(JSON.stringify(report, null, 2));
 } finally {
   childProcess.spawn = realSpawn;

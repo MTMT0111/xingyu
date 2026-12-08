@@ -37,8 +37,8 @@ python -c "from huggingface_hub import snapshot_download; snapshot_download('Sys
 
 2026-10-21：真实微信后台视频 **376.605 秒**，三段完整音轨、18 帧、1342 字转写及 60 条评论/回复样本，DeepSeek Flash 生成成功，耗时 66.345 秒。末段 360–376.605 秒也有 78 字转写；这不是测试夹具。脱敏报告见 [长视频与交付验收](docs/长视频与交付验收.md)。
 
-`npm run test:video` 上传真实 11.417 秒中文合成语音视频，实际抽帧、ASR、取消子进程和清理临时文件；云模型使用明确标注的测试数据。结果见 `local-video-test-results.json`。原始语音识别已有同音误字，不能将其当逐字准确的字幕。
+`npm run test:video` 上传真实 11.417 秒中文合成语音视频，实际抽帧、ASR、取消子进程和清理临时文件；云模型使用明确标注的测试数据。结果见 `docs/benchmarks/local-video-test-results.json`。原始语音识别已有同音误字，不能将其当逐字准确的字幕。
 
-`npm run test:live` 调用配置的真实云服务并检查文字、图片、视频与编辑复制闭环。报告明确区分 `llm_only` 与 `jev_llm`，仅 LLM 通过不代表 Jev 已测试；缺少 LLM 凭据或媒体环境时为 blocked。本轮结果见 `live-test-results.json` 与 `QA.md`，历史本地识别通过不等于真实云端全链路通过。微信真机、HTTPS 及不同手机编码仍需实际验证。
+`npm run test:live` 调用配置的真实云服务并检查文字、图片、视频与编辑复制闭环。报告明确区分 `llm_only` 与 `jev_llm`，仅 LLM 通过不代表 Jev 已测试；缺少 LLM 凭据或媒体环境时为 blocked。本轮结果见 `docs/benchmarks/live-test-results.json` 与 `QA.md`，历史本地识别通过不等于真实云端全链路通过。微信真机、HTTPS 及不同手机编码仍需实际验证。
 
 协议依据：[DeepSeek 视觉](https://api-docs.deepseek.com/guides/vision/)、[DeepSeek 文件接口](https://api-docs.deepseek.com/guides/files_api/)、[TypeSafe 文本状态](https://docs.typesafe.ai/concepts/state)。

@@ -5,6 +5,7 @@ node_modules/
 models/
 __pycache__/
 test-results/
+*-smoke-results.json
 work/
 .venv/
 *.log

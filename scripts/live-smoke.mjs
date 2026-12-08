@@ -16,7 +16,7 @@ const report = {
   limitation: 'Seven synthetic, non-private text/image/video samples and basic checks do not prove comprehensive semantic quality or WeChat device compatibility. Video uses sampled frames and fallible local speech recognition.',
   missingNames: required.filter(name => !process.env[name]?.trim()), cases: [], requestCount: 0
 };
-const reportPath = new URL('../live-test-results.json', import.meta.url);
+const reportPath = new URL('../docs/benchmarks/live-test-results.json', import.meta.url);
 const screenshotDir = fileURLToPath(new URL('../screenshots/live/', import.meta.url));
 const fixturesDir = fileURLToPath(new URL('../tests/fixtures/', import.meta.url));
 const imagePath = `${fixturesDir}/share-image.png`;
@@ -218,6 +218,6 @@ try {
   report.pageErrorCount = pageErrors;
   try {
     await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
-    console.log(`Live acceptance: ${report.status}; ${report.requestCount} generation requests. See live-test-results.json.`);
+    console.log(`Live acceptance: ${report.status}; ${report.requestCount} generation requests. See docs/benchmarks/live-test-results.json.`);
   } catch { process.exitCode = 1; console.error('Could not write live acceptance report.'); }
 }

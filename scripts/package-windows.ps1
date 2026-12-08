@@ -7,7 +7,13 @@ New-Item -ItemType Directory -Path $app, (Join-Path $app 'scripts') -Force | Out
 foreach ($name in @('package.json','package-lock.json','server.mjs','.env.example','ASSETS.md')) { Copy-Item -LiteralPath (Join-Path $project $name) -Destination $app }
 foreach ($name in @('lib','public')) { Copy-Item -LiteralPath (Join-Path $project $name) -Destination $app -Recurse }
 foreach ($name in @('process-media.py','requirements-media.txt')) { Copy-Item -LiteralPath (Join-Path $project ('scripts\' + $name)) -Destination (Join-Path $app 'scripts') }
-Copy-Item -LiteralPath (Join-Path $project 'downloads\zhiyi-windows.exe') -Destination $app
+$clientExe = Join-Path $project 'downloads\zhiyi-windows.exe'
+if (-not (Test-Path -LiteralPath $clientExe)) {
+    Write-Host 'Windows client is missing; building it before packaging.'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $project 'clients\windows\build.ps1')
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $clientExe)) { throw 'Windows client build failed; package was not created.' }
+}
+Copy-Item -LiteralPath $clientExe -Destination $app
 Get-ChildItem -LiteralPath (Join-Path $project 'distribution\windows') -File | Copy-Item -Destination $app
 $offline = Join-Path $app 'offline-demo'
 New-Item -ItemType Directory -Path $offline -Force | Out-Null
