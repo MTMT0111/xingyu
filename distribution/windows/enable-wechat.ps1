@@ -28,7 +28,16 @@ if (-not $Elevated) {
     $token = $null
     $consoleToken = $null
     Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Elevated')
-    Write-Host 'Approve the Windows certificate prompt if it appears. Restart the local server after the connector is ready.'
+    $reloaded = $false
+    try {
+        $null = Invoke-RestMethod -Uri 'http://127.0.0.1:4173/api/local/reload' -Method Post -Headers @{ 'X-Zhiyi-Local-Config' = '1' } -TimeoutSec 2
+        $reloaded = $true
+    } catch {}
+    if ($reloaded) {
+        Write-Host 'Approve the Windows certificate prompt if it appears. The running local server reloaded the connector settings automatically.'
+    } else {
+        Write-Host 'Approve the Windows certificate prompt if it appears. Run start-local.cmd to start the local assistant.'
+    }
     exit 0
 }
 $process = Start-Process -FilePath $exe -WorkingDirectory $connectorDir -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $connectorDir 'connector.log') -RedirectStandardError (Join-Path $connectorDir 'connector-error.log')

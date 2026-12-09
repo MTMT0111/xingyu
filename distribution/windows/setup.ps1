@@ -1,4 +1,4 @@
-param([switch]$TextOnly, [string]$PythonExe = '')
+param([switch]$TextOnly, [string]$PythonExe = '', [string]$Mirror = '')
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 function Check-Exit([string]$Step) { if ($LASTEXITCODE -ne 0) { throw "$Step failed. Please read the error above and retry." } }
@@ -32,7 +32,11 @@ if (-not $PythonExe) {
     $pythonCommand = Get-Command python.exe -ErrorAction SilentlyContinue
     if ($pythonCommand) { $PythonExe = $pythonCommand.Source }
 }
-if (-not $PythonExe) { throw 'For video support install Python 3.11 or 3.12 (add to PATH), then retry; text setup is already saved.' }
+if (-not $PythonExe) {
+    Write-Host 'Python 3.11 or 3.12 was not found on PATH. Text and WeChat article replies are already configured!'
+    Write-Host 'To enable local video transcription later, install Python 3.11 or 3.12 (with Add to PATH) and re-run setup.cmd.'
+    exit 0
+}
 & $PythonExe -c "import sys; assert (3,11) <= sys.version_info[:2] <= (3,12), 'Use Python 3.11 or 3.12'"
 Check-Exit 'Checking Python 3.11/3.12'
 & $PythonExe -m venv .venv
@@ -40,7 +44,9 @@ Check-Exit 'Creating the local Python environment'
 $mediaPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 & $mediaPython -m pip install -r scripts/requirements-media.txt
 Check-Exit 'Installing video dependencies'
+if ($Mirror) { $env:HF_ENDPOINT = $Mirror }
 Write-Host 'Downloading the multilingual speech model (first setup only). Keep this window open.'
+if ($env:HF_ENDPOINT) { Write-Host ('Using HF_ENDPOINT=' + $env:HF_ENDPOINT) }
 & $mediaPython -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-base', local_dir='models/whisper-base', allow_patterns=['config.json','model.bin','tokenizer.json','vocabulary.txt'])"
 Check-Exit 'Downloading the speech model'
 Set-LocalSetting 'MEDIA_PYTHON' $mediaPython

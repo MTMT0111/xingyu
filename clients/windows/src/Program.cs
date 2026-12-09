@@ -39,11 +39,13 @@ namespace ZhiyiDesktop
     internal sealed class BubbleForm : Form
     {
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+        private readonly System.Windows.Forms.Timer toastTimer = new System.Windows.Forms.Timer();
         private readonly AssistantForm assistant;
         private readonly Form demo;
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
         private readonly ToolTip tip = new ToolTip();
         private WeChatWindow currentWindow;
+        private string toastText = "";
         private bool suspended, dragged, moving, pinned;
         private Point mouseOrigin, startLocation;
         internal bool IsDemo { get { return demo != null; } }
@@ -60,6 +62,7 @@ namespace ZhiyiDesktop
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             ClientSize = new Size(58, 58);
+            DoubleBuffered = true;
             BackColor = Theme.Green;
             using (var path = new GraphicsPath()) { path.AddEllipse(0, 0, 58, 58); Region = new Region(path); }
             assistant = new AssistantForm(this);
@@ -77,16 +80,19 @@ namespace ZhiyiDesktop
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("查看回复 / 导入视频", null, delegate { assistant.ShowBeside(currentWindow); });
             menu.Items.Add("恢复跟随微信", null, delegate { pinned = false; AttachToWeChat(); });
-            menu.Items.Add("退出", null, delegate { Close(); });
+            menu.Items.Add("仅关闭悬浮球", null, delegate { Close(); });
+            menu.Items.Add("完全退出（停服务与代理）", null, delegate { StopServicesAndExit(); });
             ContextMenuStrip = menu;
             tip.SetToolTip(this, "Ctrl+Alt+R 唤起或收起 · Ctrl+Alt+V 接入原视频");
+            toastTimer.Interval = 2200;
+            toastTimer.Tick += delegate { toastTimer.Stop(); toastText = ""; tip.SetToolTip(this, "Ctrl+Alt+R 唤起或收起 · Ctrl+Alt+V 接入原视频"); Invalidate(); };
             Paint += delegate(object sender, PaintEventArgs e) {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var bg = new SolidBrush(currentWindow == null ? Theme.Muted : Theme.Green)) e.Graphics.FillEllipse(bg, 0, 0, 57, 57);
-                using (var pen = new Pen(Color.FromArgb(180, 255, 255, 255), 2)) e.Graphics.DrawEllipse(pen, 2, 2, 53, 53);
-                using (var font = Theme.Font(17, FontStyle.Bold))
+                using (var bg = new SolidBrush(toastText.Length > 0 ? Theme.Green : currentWindow == null ? Theme.Muted : Theme.Green)) e.Graphics.FillEllipse(bg, 0, 0, 57, 57);
+                using (var pen = new Pen(toastText.Length > 0 ? Theme.Yellow : Color.FromArgb(180, 255, 255, 255), 2)) e.Graphics.DrawEllipse(pen, 2, 2, 53, 53);
+                using (var font = Theme.Font(toastText.Length > 0 ? 11 : 17, FontStyle.Bold))
                 using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                    e.Graphics.DrawString("回", font, Brushes.White, ClientRectangle, format);
+                    e.Graphics.DrawString(toastText.Length > 0 ? toastText : "回", font, Brushes.White, ClientRectangle, format);
             };
             MouseDown += delegate(object sender, MouseEventArgs e) { if (e.Button != MouseButtons.Left) return; moving = true; dragged = false; mouseOrigin = Cursor.Position; startLocation = Location; Capture = true; };
             MouseMove += delegate { if (!moving) return; var delta = new Size(Cursor.Position.X - mouseOrigin.X, Cursor.Position.Y - mouseOrigin.Y); if (Math.Abs(delta.Width) + Math.Abs(delta.Height) > 5) { dragged = true; pinned = true; Location = Point.Add(startLocation, delta); } };
@@ -107,6 +113,27 @@ namespace ZhiyiDesktop
                     assistant.ShowHotkeyNotice();
                 }
             };
+        }
+        internal void ShowToast(string label, string tooltip = null)
+        {
+            if (IsDisposed) return;
+            toastText = label ?? "✓";
+            if (!String.IsNullOrWhiteSpace(tooltip)) tip.SetToolTip(this, tooltip);
+            toastTimer.Stop(); toastTimer.Start();
+            Invalidate();
+        }
+        private void StopServicesAndExit()
+        {
+            try {
+                string stopScript = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "stop-local.ps1");
+                if (File.Exists(stopScript)) {
+                    var info = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + stopScript + "\" -All") {
+                        WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true, UseShellExecute = false
+                    };
+                    using (var proc = Process.Start(info)) if (proc != null) proc.WaitForExit(6000);
+                }
+            } catch { }
+            Close();
         }
         internal void Suspend(bool value) { suspended = value; if (value) { menu.Hide(); Hide(); } else { Show(); AttachToWeChat(); } }
         private void AttachToWeChat()
@@ -136,7 +163,7 @@ namespace ZhiyiDesktop
         {
             NativeMethods.UnregisterHotKey(Handle, 1);
             NativeMethods.UnregisterHotKey(Handle, 2);
-            timer.Dispose(); tip.Dispose(); menu.Dispose(); assistant.Dispose();
+            toastTimer.Dispose(); timer.Dispose(); tip.Dispose(); menu.Dispose(); assistant.Dispose();
             base.OnFormClosed(e);
         }
     }
@@ -149,18 +176,30 @@ namespace ZhiyiDesktop
         private readonly RecipientMemory memory = new RecipientMemory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zhiyi", "recipients.json"));
         private VideoChoice selectedVideo;
         private readonly PictureBox preview = new PictureBox();
-        private readonly Button select = new Button();
         private readonly Button paste = new Button();
         private bool linkInput;
         private ReplyResult currentResult;
+        private readonly List<ReplyResult> draftHistory = new List<ReplyResult>();
+        private int draftIndex = -1;
         private readonly LinkLabel details = new LinkLabel();
         private readonly Button related = new Button();
         private readonly TableLayoutPanel recommendations = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 1, Visible = false };
         private CancellationTokenSource relatedCancellation;
-        private readonly Button clip = new Button();
         private readonly Button another = new Button();
+        private readonly Button prevDraft = new Button();
+        private readonly Button nextDraft = new Button();
         private readonly Button append = new Button();
+        private readonly Button captureWindowBtn = new Button();
+        private readonly Button selectTextBtn = new Button();
         private readonly Label coverage = new Label();
+        private readonly Label serviceStatus = new Label();
+        private Button modelSettingsButton;
+        private readonly Panel recentBanner = new Panel();
+        private readonly Label recentTitle = new Label();
+        private readonly Button recentUse = new Button();
+        private VideoChoice recentCandidate;
+        private string dismissedRecentId = "";
+        private LocalServiceStatus cachedStatus;
         private readonly ToolTip tips = new ToolTip();
         private WeChatWindow originWindow;
         private string captureNote = "";
@@ -189,7 +228,7 @@ namespace ZhiyiDesktop
         {
             bubble = owner;
             Text = "知意 · 微信旁边的回复助手";
-            ClientSize = new Size(500, 710);
+            ClientSize = new Size(500, 728);
             MinimumSize = new Size(460, 580);
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = false;
@@ -208,24 +247,60 @@ namespace ZhiyiDesktop
 
         private void BuildUi()
         {
-            var header = new Panel { Dock = DockStyle.Top, Width = ClientSize.Width, Height = 86, BackColor = Theme.Paper };
-            header.Controls.Add(new Label { Text = "知意", Bounds = new Rectangle(28, 18, 160, 30), Font = Theme.Font(17, FontStyle.Bold), ForeColor = Theme.Ink });
-            header.Controls.Add(new Label { Text = bubble.IsDemo ? "演示模式 · 合成聊天素材" : "在当前对话旁，把话回好", Bounds = new Rectangle(29, 51, 280, 20), Font = Theme.Font(9, FontStyle.Regular), ForeColor = Theme.Muted });
+            var header = new Panel { Dock = DockStyle.Top, Width = ClientSize.Width, Height = 84, BackColor = Theme.Paper };
+            header.Controls.Add(new Label { Text = "知意", Bounds = new Rectangle(28, 16, 150, 30), Font = Theme.Font(17, FontStyle.Bold), ForeColor = Theme.Ink });
+            header.Controls.Add(new Label { Text = bubble.IsDemo ? "演示模式 · 合成聊天素材" : "在微信旁边，把话回好", Bounds = new Rectangle(29, 49, 240, 20), Font = Theme.Font(9, FontStyle.Regular), ForeColor = Theme.Muted });
             var settingsButton = FlatButton("服务", 54, 32, false);
-            settingsButton.Location = new Point(ClientSize.Width - 82, 26); settingsButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            settingsButton.Click += delegate { settings.Visible = !settings.Visible; };
+            settingsButton.Location = new Point(ClientSize.Width - 82, 25); settingsButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            settingsButton.Click += async delegate { settings.Visible = !settings.Visible; if (settings.Visible) await RefreshServiceStatus(); };
             var hide = FlatButton("收起", 54, 32, false);
-            hide.Location = new Point(ClientSize.Width - 146, 26); hide.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            hide.Location = new Point(ClientSize.Width - 144, 25); hide.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             hide.Click += delegate { Hide(); };
-            header.Controls.AddRange(new Control[] { hide, settingsButton });
-            settings.Width = ClientSize.Width; settings.Dock = DockStyle.Top; settings.Height = 116; settings.Visible = false; settings.BackColor = Theme.PaleGreen;
-            settings.Controls.Add(new Label { Text = "分析服务（密钥保存在服务端）", Bounds = new Rectangle(22, 7, 400, 22), ForeColor = Theme.Muted });
-            service.Text = LoadServiceUrl(); service.SetBounds(22, 32, 436, 28); service.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            var pinToggle = FlatButton("已置顶", 64, 32, false);
+            pinToggle.Location = new Point(ClientSize.Width - 216, 25); pinToggle.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            pinToggle.Click += delegate { TopMost = !TopMost; pinToggle.Text = TopMost ? "已置顶" : "未置顶"; pinToggle.ForeColor = TopMost ? Theme.Green : Theme.Muted; };
+            header.Controls.AddRange(new Control[] { pinToggle, hide, settingsButton });
+            settings.Width = ClientSize.Width; settings.Dock = DockStyle.Top; settings.Height = 186; settings.Visible = false; settings.BackColor = Theme.PaleGreen;
+            settings.Controls.Add(new Label { Text = "本机分析服务（密钥仅保存在本机 .env）", Bounds = new Rectangle(22, 10, 400, 22), ForeColor = Theme.Muted });
+            service.Text = LoadServiceUrl(); service.SetBounds(22, 34, 436, 28); service.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             service.Leave += delegate { SaveServiceUrl(); }; settings.Controls.Add(service);
-            var modelSettings = FlatButton("DeepSeek 密钥 · 配置 / 更换", 274, 32, false);
-            modelSettings.Location = new Point(22, 73);
-            modelSettings.Click += delegate { using (var dialog = new ModelSettingsForm(api, service.Text.Trim())) { dialog.ShowDialog(this); if (!String.IsNullOrWhiteSpace(dialog.LastStatus)) status.Text = dialog.LastStatus; } };
-            settings.Controls.Add(modelSettings);
+            serviceStatus.Text = "状态：展开后自动检查本机服务与连接器…"; serviceStatus.Bounds = new Rectangle(22, 68, 436, 38); serviceStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            serviceStatus.Font = Theme.Font(8.5f, FontStyle.Regular); serviceStatus.ForeColor = Theme.Ink; settings.Controls.Add(serviceStatus);
+            modelSettingsButton = FlatButton("AI 模型与密钥 · 配置 / 更换", 274, 32, false);
+            modelSettingsButton.Location = new Point(22, 110);
+            modelSettingsButton.Click += async delegate {
+                using (var dialog = new ModelSettingsForm(api, service.Text.Trim())) {
+                    dialog.ShowDialog(this);
+                    if (!String.IsNullOrWhiteSpace(dialog.LastStatus)) status.Text = dialog.LastStatus;
+                }
+                await RefreshServiceStatus();
+            };
+            settings.Controls.Add(modelSettingsButton);
+            var refreshStatusBtn = FlatButton("刷新状态", 84, 32, false);
+            refreshStatusBtn.Location = new Point(304, 110);
+            refreshStatusBtn.Click += async delegate { await RefreshServiceStatus(); };
+            settings.Controls.Add(refreshStatusBtn);
+            var disableWechatBtn = FlatButton("停用微信代理", 112, 30, false);
+            disableWechatBtn.Location = new Point(22, 148);
+            disableWechatBtn.Click += async delegate {
+                string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "disable-wechat.ps1");
+                if (!File.Exists(script)) { status.Text = "未找到 disable-wechat.ps1（当前未安装连接器脚本）。"; return; }
+                try {
+                    var info = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\"") { WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true, UseShellExecute = false };
+                    using (var proc = Process.Start(info)) if (proc != null) proc.WaitForExit(5000);
+                    status.Text = "已停止微信连接器并复位本机代理。";
+                    await RefreshServiceStatus();
+                } catch (Exception err) { status.Text = "停用失败：" + err.Message; }
+            };
+            settings.Controls.Add(disableWechatBtn);
+            var guideBtn = FlatButton("使用指南", 84, 30, false);
+            guideBtn.Location = new Point(142, 148);
+            guideBtn.Click += delegate {
+                string guide = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "START-HERE.md");
+                try { Process.Start(new ProcessStartInfo(File.Exists(guide) ? guide : "https://mtmt0111.github.io/xingyu/") { UseShellExecute = true }); }
+                catch { status.Text = "请访问 https://mtmt0111.github.io/xingyu/ 查看使用说明。"; }
+            };
+            settings.Controls.Add(guideBtn);
 
             var footer = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 82, Padding = new Padding(28, 16, 28, 16), ColumnCount = 2, BackColor = Theme.Paper };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48)); footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
@@ -234,7 +309,7 @@ namespace ZhiyiDesktop
             StyleButton(copy, "复制 · 回到微信", false); copy.Dock = DockStyle.Fill; copy.Margin = Padding.Empty; copy.Enabled = false;
             copy.Click += CopyAndReturn; footer.Controls.Add(generate, 0, 0); footer.Controls.Add(copy, 1, 0);
 
-            scroll.Dock = DockStyle.Fill; scroll.AutoScroll = true; scroll.Padding = new Padding(28, 24, 28, 24);
+            scroll.Dock = DockStyle.Fill; scroll.AutoScroll = true; scroll.Padding = new Padding(28, 20, 28, 20);
             var body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = Padding.Empty, Margin = Padding.Empty };
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             body.AllowDrop = true; body.DragEnter += AcceptMediaDrop; body.DragDrop += ReceiveMediaDrop;
@@ -245,6 +320,13 @@ namespace ZhiyiDesktop
             StyleButton(read, "粘贴链接 / 消息", false); read.Click += delegate { PasteShare(); };
             var actionButtons = new[] { paste, read }; for (int i = 0; i < 2; i++) { actionButtons[i].Dock = DockStyle.Fill; actionButtons[i].Margin = new Padding(i == 0 ? 0 : 7, 0, 0, 0); actions.Controls.Add(actionButtons[i], i, 0); }
             body.Controls.Add(actions);
+            recentBanner.Dock = DockStyle.Top; recentBanner.Height = 46; recentBanner.BackColor = Theme.PaleGreen; recentBanner.Padding = new Padding(10, 6, 10, 6); recentBanner.Margin = new Padding(0, 0, 0, 10); recentBanner.Visible = false;
+            var recentDismiss = FlatButton("×", 28, 28, false); recentDismiss.Dock = DockStyle.Right; recentDismiss.Click += delegate { if (recentCandidate != null) dismissedRecentId = recentCandidate.object_id; recentBanner.Visible = false; };
+            StyleButton(recentUse, "一键接入", true); recentUse.Width = 86; recentUse.Height = 30; recentUse.Dock = DockStyle.Right; recentUse.Font = Theme.Font(8.5f, FontStyle.Bold); recentUse.Margin = new Padding(6, 0, 6, 0);
+            recentUse.Click += delegate { if (recentCandidate != null && !busy) { SelectVideo(recentCandidate, bubble.CurrentWindow); recentBanner.Visible = false; } };
+            recentTitle.Dock = DockStyle.Fill; recentTitle.TextAlign = ContentAlignment.MiddleLeft; recentTitle.AutoEllipsis = true; recentTitle.ForeColor = Theme.Ink; recentTitle.Font = Theme.Font(9, FontStyle.Regular);
+            recentBanner.Controls.Add(recentTitle); recentBanner.Controls.Add(recentUse); recentBanner.Controls.Add(recentDismiss);
+            body.Controls.Add(recentBanner);
             var drop = new Label { Text = "先在微信点开卡片一次，再接入原视频\n也可拖入视频文件或分享链接", Font = Theme.Font(9, FontStyle.Regular), Dock = DockStyle.Top, Height = 60, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Muted, BackColor = Theme.PaleGreen, AllowDrop = true, Cursor = Cursors.Hand, Margin = new Padding(0, 0, 0, 16) };
             drop.Click += delegate { SearchVideo(null, null, VideoListMode.Recent); };
             drop.DragEnter += AcceptMediaDrop; drop.DragDrop += ReceiveMediaDrop; body.Controls.Add(drop);
@@ -263,9 +345,14 @@ namespace ZhiyiDesktop
             var moreTools = new LinkLabel { Text = "导入与搜索", AutoSize = true, LinkColor = Theme.Green, LinkBehavior = LinkBehavior.HoverUnderline, Margin = new Padding(0, 3, 0, 0) };
             moreTools.Click += delegate { extraTools.Visible = !extraTools.Visible; moreTools.Text = extraTools.Visible ? "收起其他方式" : "导入与搜索"; }; tools.Controls.Add(moreTools);
             StyleButton(import, "导入视频", false); import.Width = 90; import.Height = 32; import.Font = Theme.Font(9, FontStyle.Regular); import.Click += ImportMedia; extraTools.Controls.Add(import);
-            StyleButton(append, "搜索视频号", false); append.Width = 112; append.Height = 28; append.Font = Theme.Font(9, FontStyle.Regular);
-            append.Click += delegate { SearchVideo(); }; extraTools.Controls.Add(append); body.Controls.Add(tools); body.Controls.Add(extraTools);
-            var refresh = new LinkLabel { Text = "刷新依据", AutoSize = true, LinkColor = Theme.Green, Margin = new Padding(10, 3, 0, 0) };
+            StyleButton(append, "搜索视频号", false); append.Width = 104; append.Height = 32; append.Font = Theme.Font(9, FontStyle.Regular);
+            append.Click += delegate { SearchVideo(); }; extraTools.Controls.Add(append);
+            StyleButton(captureWindowBtn, "读当前窗口", false); captureWindowBtn.Width = 104; captureWindowBtn.Height = 32; captureWindowBtn.Font = Theme.Font(9, FontStyle.Regular);
+            captureWindowBtn.Click += async delegate { await CaptureCurrentWindow(false); }; extraTools.Controls.Add(captureWindowBtn);
+            StyleButton(selectTextBtn, "框选文字", false); selectTextBtn.Width = 90; selectTextBtn.Height = 32; selectTextBtn.Font = Theme.Font(9, FontStyle.Regular);
+            selectTextBtn.Click += async delegate { await SelectContent(false); }; extraTools.Controls.Add(selectTextBtn);
+            body.Controls.Add(tools); body.Controls.Add(extraTools);
+            var refresh = new LinkLabel { Text = "刷新依据", AutoSize = true, LinkColor = Theme.Green, Margin = new Padding(10, 6, 0, 0) };
             refresh.Click += async delegate { if (!busy) await GenerateReply(true); }; extraTools.Controls.Add(refresh);
             source.Multiline = true; source.ScrollBars = ScrollBars.Vertical; source.MaxLength = 6000; source.Height = 68; source.Dock = DockStyle.Top; source.Visible = false; source.Margin = new Padding(0, 0, 0, 12); body.Controls.Add(source);
             var targetRow = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 22) };
@@ -273,28 +360,37 @@ namespace ZhiyiDesktop
             targetRow.Controls.Add(new Label { Text = "回复给谁", AutoSize = true, Font = Theme.Font(11, FontStyle.Bold), ForeColor = Theme.Ink, Margin = new Padding(0, 0, 0, 10) }, 0, 0);
             var noteToggle = new LinkLabel { Text = "关系备注（可选）", AutoSize = true, LinkColor = Theme.Green, LinkBehavior = LinkBehavior.HoverUnderline, Margin = new Padding(12, 2, 0, 10) };
             targetRow.Controls.Add(noteToggle, 1, 0);
-            noteToggle.Click += delegate { context.Visible = !context.Visible; noteToggle.Text = context.Visible ? "收起备注" : String.IsNullOrWhiteSpace(context.Text) ? "关系备注（可选）" : "已有关系备注 · 展开"; };
+            Action updateNoteToggle = delegate {
+                noteToggle.Text = context.Visible
+                    ? "收起备注（" + context.TextLength + "/200）"
+                    : String.IsNullOrWhiteSpace(context.Text) ? "关系备注（可选）" : "已有关系备注 · 展开";
+            };
+            noteToggle.Click += delegate { context.Visible = !context.Visible; updateNoteToggle(); };
             foreach (var name in memory.Notes.Keys) recipient.Items.Add(name);
             recipient.TextChanged += delegate { string note; context.Text = memory.Notes.TryGetValue(recipient.Text, out note) ? note : ""; MarkDraftChanged(); };
             recipient.Dock = DockStyle.Top; recipient.MaxLength = 40; recipient.Margin = Padding.Empty;
-            context.Dock = DockStyle.Top; context.Height = 62; context.Multiline = true; context.ScrollBars = ScrollBars.Vertical; context.MaxLength = 100; context.Margin = new Padding(0, 12, 0, 0); context.Visible = false;
-            context.TextChanged += delegate { if (!context.Visible) noteToggle.Text = String.IsNullOrWhiteSpace(context.Text) ? "关系备注（可选）" : "已有关系备注 · 展开"; MarkDraftChanged(); };
+            context.Dock = DockStyle.Top; context.Height = 62; context.Multiline = true; context.ScrollBars = ScrollBars.Vertical; context.MaxLength = 200; context.Margin = new Padding(0, 12, 0, 0); context.Visible = false;
+            context.TextChanged += delegate { updateNoteToggle(); MarkDraftChanged(); };
             targetRow.Controls.Add(recipient, 0, 1); targetRow.SetColumnSpan(recipient, 2); targetRow.Controls.Add(context, 0, 2); targetRow.SetColumnSpan(context, 2); body.Controls.Add(targetRow);
             summary.Text = "读懂内容，再给你一句自然的回复。"; summary.ForeColor = Theme.Ink; summary.Font = Theme.Font(10, FontStyle.Regular); summary.Height = 64; summary.Dock = DockStyle.Top; summary.Margin = new Padding(0, 8, 0, 8); body.Controls.Add(summary);
             summary.AutoSize = true;
             body.SizeChanged += delegate { foreach (var label in new[] { summary, status, coverage }) label.MaximumSize = new Size(Math.Max(200, body.ClientSize.Width), 0); };
             var resultHeader = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Margin = new Padding(0, 12, 0, 12) };
-            resultHeader.Controls.Add(new Label { Text = "回复草稿", AutoSize = true, Font = Theme.Font(11, FontStyle.Bold), Margin = new Padding(0, 4, 20, 0) });
-            StyleButton(another, "换一句", false); another.AutoSize = false; another.Size = new Size(94, 34); another.Font = Theme.Font(9, FontStyle.Regular); another.Enabled = false; another.Click += async delegate { await GenerateReply(); }; resultHeader.Controls.Add(another); body.Controls.Add(resultHeader);
-            StyleButton(related, "找相关视频", false); related.Size = new Size(112, 34); related.Enabled = false;
+            resultHeader.Controls.Add(new Label { Text = "回复草稿", AutoSize = true, Font = Theme.Font(11, FontStyle.Bold), Margin = new Padding(0, 6, 12, 0) });
+            StyleButton(another, "换一句", false); another.AutoSize = false; another.Size = new Size(88, 34); another.Font = Theme.Font(9, FontStyle.Regular); another.Enabled = false; another.Click += async delegate { await GenerateReply(); }; resultHeader.Controls.Add(another); body.Controls.Add(resultHeader);
+            StyleButton(related, "找相关视频", false); related.Size = new Size(106, 34); related.Enabled = false;
             related.Click += delegate { if (currentResult != null) SearchVideo(currentResult.RelatedQueries, null, VideoListMode.Related); }; resultHeader.Controls.Add(related);
+            StyleButton(prevDraft, "‹ 上一版", false); prevDraft.Size = new Size(82, 30); prevDraft.Font = Theme.Font(8.5f, FontStyle.Regular); prevDraft.Visible = false;
+            prevDraft.Click += delegate { SwitchDraft(-1); }; resultHeader.Controls.Add(prevDraft);
+            StyleButton(nextDraft, "下一版 ›", false); nextDraft.Size = new Size(82, 30); nextDraft.Font = Theme.Font(8.5f, FontStyle.Regular); nextDraft.Visible = false;
+            nextDraft.Click += delegate { SwitchDraft(1); }; resultHeader.Controls.Add(nextDraft);
             reply.Multiline = true; reply.ScrollBars = ScrollBars.Vertical; reply.MaxLength = 1000; reply.Height = 112; reply.Dock = DockStyle.Fill; reply.Font = Theme.Font(11, FontStyle.Regular); reply.BackColor = Theme.Paper; reply.BorderStyle = BorderStyle.None; reply.Margin = Padding.Empty; reply.TextChanged += delegate { copy.Enabled = !busy && !String.IsNullOrWhiteSpace(reply.Text); };
             var replyPaper = new Panel { Dock = DockStyle.Top, Height = 140, BackColor = Theme.Paper, Padding = new Padding(14), Margin = new Padding(0, 0, 0, 12) }; replyPaper.Controls.Add(reply); body.Controls.Add(replyPaper);
             body.Controls.Add(new Label { Text = "可直接编辑。复制后回到原窗口，由你粘贴、确认发送。", AutoSize = true, ForeColor = Theme.Muted, Font = Theme.Font(9, FontStyle.Regular), Margin = new Padding(0, 0, 0, 8) });
             recommendations.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             body.Controls.Add(recommendations);
             scroll.Controls.Add(body); Controls.Add(scroll); Controls.Add(footer); Controls.Add(settings); Controls.Add(header);
-            tips.SetToolTip(preview, "点击放大查看将要分析的画面"); tips.SetToolTip(clip, "框选正在播放的视频，约 10 秒采样 6 帧；不录声音");
+            tips.SetToolTip(preview, "点击放大查看将要分析的画面");
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -327,6 +423,7 @@ namespace ZhiyiDesktop
         {
             if (relatedCancellation != null) relatedCancellation.Cancel();
             ClearRecommendations();
+            draftHistory.Clear(); draftIndex = -1; UpdateDraftNav(); recentBanner.Visible = false;
             attachment = value; selectedVideo = null; originWindow = window; captureNote = note; demoCapture = false; linkInput = false; currentResult = null; details.Text = "查看依据"; related.Enabled = false;
             draftChanged = false; another.Text = "换一句"; copy.Text = "复制 · 回到微信";
             reply.Clear(); summary.Text = "核对内容与对象，再点「生成回复」。"; source.Text = text ?? "";
@@ -335,6 +432,67 @@ namespace ZhiyiDesktop
             SetPreview(value != null && value.Kind == "image" ? value.Bytes : null);
             coverage.Text = note; status.Text = bubble.IsDemo ? "演示素材已读取 · 尚未上传" : "内容已读取 · 尚未上传";
             scroll.AutoScrollPosition = Point.Empty;
+        }
+
+        private void UpdateDraftNav()
+        {
+            bool multi = draftHistory.Count > 1;
+            prevDraft.Visible = nextDraft.Visible = multi;
+            prevDraft.Enabled = !busy && multi && draftIndex > 0;
+            nextDraft.Enabled = !busy && multi && draftIndex < draftHistory.Count - 1;
+        }
+
+        private void SwitchDraft(int delta)
+        {
+            int next = draftIndex + delta;
+            if (busy || next < 0 || next >= draftHistory.Count) return;
+            draftIndex = next;
+            DisplayResult(draftHistory[draftIndex]);
+            status.Text = "已切换到第 " + (draftIndex + 1) + "/" + draftHistory.Count + " 版回复草稿。";
+            UpdateDraftNav();
+        }
+
+        private async Task RefreshServiceStatus()
+        {
+            try {
+                var st = await api.ServiceStatus(service.Text.Trim(), CancellationToken.None);
+                if (IsDisposed) return;
+                cachedStatus = st;
+                string modelPart = st.LiveAvailable ? ("模型已配置(" + st.Model + (st.Vision ? "/视觉" : "") + ")") : "模型未配置";
+                string videoPart = st.VideoAvailable ? "语音就绪" : "语音未配置(仅文字)";
+                string wxPart = st.ChannelsReachable ? "微信连接器在线" : st.ChannelsConfigured ? "微信连接器未启动" : "未接微信连接器";
+                serviceStatus.Text = "状态：在线 · " + modelPart + " · " + videoPart + " · " + wxPart;
+                serviceStatus.ForeColor = st.LiveAvailable ? Theme.Green : Theme.Ink;
+                if (modelSettingsButton != null) modelSettingsButton.Text = st.LiveAvailable ? ("AI 模型与密钥 · " + st.Model) : "AI 模型与密钥 · 配置 / 更换";
+            } catch {
+                if (IsDisposed) return;
+                serviceStatus.Text = "状态：本机分析服务未响应，请确认已运行 start-local.cmd。";
+                serviceStatus.ForeColor = Color.Firebrick;
+            }
+        }
+
+        private async Task CheckRecentChannel()
+        {
+            if (busy || !String.IsNullOrWhiteSpace(source.Text) || attachment != null || selectedVideo != null) return;
+            try {
+                using (var cts = new CancellationTokenSource(2000)) {
+                    var items = await api.Recent(service.Text.Trim(), cts.Token);
+                    if (IsDisposed || busy || !String.IsNullOrWhiteSpace(source.Text) || attachment != null || selectedVideo != null) return;
+                    if (items.Length > 0 && items[0].object_id != dismissedRecentId) {
+                        recentCandidate = items[0];
+                        recentTitle.Text = "刚打开：" + recentCandidate.author + " · " + recentCandidate.title;
+                        recentBanner.Visible = true;
+                    }
+                }
+            } catch { }
+        }
+
+        private void WarnIfCapabilityMissing(bool needsVideo, bool needsMedia)
+        {
+            if (cachedStatus == null) return;
+            if (!cachedStatus.LiveAvailable) status.Text = "提示：尚未配置 AI 密钥，请先点右上角「服务」配置后再生成。";
+            else if (needsVideo && !cachedStatus.VideoAvailable) status.Text = "提示：本机语音模型未配置，将无法直接转写视频（可运行 setup.cmd 补全）。";
+            else if (needsMedia && !cachedStatus.MediaAvailable) status.Text = "提示：当前模型未开启视觉输入，可在「服务 → AI 模型与密钥 → 高级」开启。";
         }
 
         internal void PasteShare()
@@ -397,6 +555,7 @@ namespace ZhiyiDesktop
             selectedVideo = video; linkInput = true; source.Visible = false;
             summary.Text = video.author + " · " + video.title;
             status.Text = "视频已选好 · 生成后后台读取讲述与评论";
+            WarnIfCapabilityMissing(true, true);
         }
 
         private void ClearRecommendations()
@@ -497,6 +656,7 @@ namespace ZhiyiDesktop
             Show();
             if (!wasVisible && !busy) Reveal(currentResult != null && currentResult.Partial ? details : !String.IsNullOrWhiteSpace(reply.Text) ? reply.Parent : status);
             Activate();
+            if (!bubble.IsDemo) { var _ = RefreshServiceStatus(); var __ = CheckRecentChannel(); }
         }
 
         private void Reveal(Control control)
@@ -637,6 +797,7 @@ namespace ZhiyiDesktop
                     status.Text = "已选择“" + attachment.Name + "”，点击生成后才会上传分析。";
                     summary.Text = attachment.Kind == "video" ? "将分段分析完整视频的画面和语音。" : "将分析图片里的画面和文字。";
                     variant = 0;
+                    WarnIfCapabilityMissing(attachment.Kind == "video", true);
                 }
                 catch (Exception error) { status.Text = error.Message; }
             }
@@ -667,6 +828,7 @@ namespace ZhiyiDesktop
                 status.Text = "已接收“" + attachment.Name + "”；点击生成后才会上传分析。";
                 summary.Text = attachment.Kind == "video" ? "将分段分析完整视频的画面和语音。" : "将分析图片里的画面和文字。";
                 variant = 0;
+                WarnIfCapabilityMissing(attachment.Kind == "video", true);
             }
             catch (Exception error) { status.Text = error.Message; }
         }
@@ -694,9 +856,13 @@ namespace ZhiyiDesktop
                 var progress = new Progress<string>(message => { if (!IsDisposed && busy) status.Text = message; });
                 var result = await api.Generate(service.Text.Trim(), source.Text.Trim(), combined, nextVariant, attachment, selectedVideo, requestCancellation.Token, progress, refresh);
                 variant = nextVariant;
+                if (draftChanged) draftHistory.Clear();
+                draftHistory.Add(result);
+                draftIndex = draftHistory.Count - 1;
                 DisplayResult(result);
+                UpdateDraftNav();
                 another.Enabled = true;
-                status.Text = "回复已生成 · " + result.Timing + "。详细分析见「查看依据」。";
+                status.Text = "回复已生成 · " + result.Timing + (draftHistory.Count > 1 ? "（第 " + draftHistory.Count + " 版）" : "") + "。详细分析见「查看依据」。";
                 completed = result;
                 try { memory.Save(target, extra); if (target.Length > 0 && !recipient.Items.Contains(target)) recipient.Items.Add(target); } catch { status.Text += " 本次对象备注未能保存。"; }
             }
@@ -724,6 +890,7 @@ namespace ZhiyiDesktop
             {
                 Clipboard.SetText(reply.Text);
                 status.Text = "已复制，回到微信后粘贴并确认发送。";
+                bubble.ShowToast("已复制", "已复制到剪贴板，回到微信按 Ctrl+V 粘贴发送");
                 Hide();
                 var window = originWindow ?? bubble.CurrentWindow;
                 if (window != null) NativeMethods.SetForegroundWindow(window.Handle);
@@ -736,9 +903,10 @@ namespace ZhiyiDesktop
             if (value && relatedCancellation != null) relatedCancellation.Cancel();
             recommendations.Enabled = !value;
             busy = value;
-            append.Enabled = paste.Enabled = read.Enabled = select.Enabled = clip.Enabled = import.Enabled = generate.Enabled = recipient.Enabled = source.Enabled = context.Enabled = !value;
+            append.Enabled = paste.Enabled = read.Enabled = captureWindowBtn.Enabled = selectTextBtn.Enabled = import.Enabled = generate.Enabled = recipient.Enabled = source.Enabled = context.Enabled = !value;
             reply.ReadOnly = value;
             another.Enabled = copy.Enabled = !value && !String.IsNullOrWhiteSpace(reply.Text);
+            UpdateDraftNav();
             related.Enabled = !value && !draftChanged && currentResult != null && currentResult.RelatedQueries.Length > 0;
             generate.Enabled = !value || requestCancellation != null;
             generate.Text = value ? (requestCancellation == null ? "正在读取…" : "停止生成") : currentResult != null && currentResult.Partial ? "重试生成回复" : "生成回复";

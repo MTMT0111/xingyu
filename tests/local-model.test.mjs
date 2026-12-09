@@ -127,3 +127,28 @@ test('verification network errors are not disk errors and failed writes keep liv
     assert.equal((await (await fetch(base + '/api/local/model')).json()).configured, false);
   }
 });
+
+test('local status and reload endpoints reflect .env updates and stay blocked in public mode', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'zhiyi-status-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, '.env');
+  await writeFile(path, 'CHANNELS_BRIDGE_URL="http://127.0.0.1:2026"\nCHANNELS_BRIDGE_TOKEN="bridge-secret"\n');
+  const server = createServer({
+    envPath: path,
+    config: { llmKey: 'test-key-1234567890', llmBaseUrl: 'https://api.deepseek.com', llmModel: 'deepseek-flash', channelsBridgeUrl: '', channelsBridgeToken: '' },
+    fetchImpl: () => new Response(JSON.stringify({ code: 0, data: { items: [] } }))
+  });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => { server.close(); server.closeAllConnections(); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const before = await (await fetch(base + '/api/local/status')).json();
+  assert.equal(before.liveAvailable, true);
+  assert.equal(before.channelsConfigured, false);
+  assert.equal(before.channelsReachable, false);
+  assert.equal((await fetch(base + '/api/local/reload', { method: 'POST' })).status, 403);
+  const reloaded = await fetch(base + '/api/local/reload', { method: 'POST', headers: { 'X-Zhiyi-Local-Config': '1' } });
+  assert.equal(reloaded.status, 200);
+  assert.equal((await reloaded.json()).channelsAvailable, true);
+  const after = await (await fetch(base + '/api/local/status')).json();
+  assert.equal(after.channelsConfigured, true);
+  assert.equal(after.channelsReachable, true);
+  assert.doesNotMatch(JSON.stringify(after), /bridge-secret|test-key/);
+});

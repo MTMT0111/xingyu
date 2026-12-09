@@ -9,7 +9,7 @@ import { examples, validateInput, questions, validateDecision, selectStrategy, g
 import { extractVideo, validateVisualEvidence, visionPrompt } from './lib/media.mjs';
 import { readWechatArticle } from './lib/article.mjs';
 import { classifyShare, readChannels, searchChannels, recentChannels } from './lib/channels.mjs';
-import { saveModelConfig, EvidenceCache } from './lib/local-model.mjs';
+import { saveModelConfig, readLocalEnv, EvidenceCache } from './lib/local-model.mjs';
 
 const publicRoot = fileURLToPath(new URL('./public/', import.meta.url));
 const staticFiles = new Map([
@@ -370,6 +370,37 @@ export function createServer({ config = {}, fetchImpl = globalThis.fetch, extrac
       }
     }
     try {
+      if (url.pathname === '/api/local/status') {
+        if (publicUrl || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) || req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: '状态诊断仅限本机访问。', code: 'LOCAL_ONLY' });
+        if (req.method !== 'GET') return json(res, 405, { error: '不支持此操作。' });
+        let channelsReachable = false;
+        if (cfg.channelsBridgeUrl) {
+          try { await recentChannels({ config: cfg, fetchImpl, signal: AbortSignal.timeout(1500) }); channelsReachable = true; }
+          catch { channelsReachable = false; }
+        }
+        return json(res, 200, {
+          liveAvailable: liveAvailable(cfg),
+          mediaAvailable: mediaAvailable(cfg),
+          videoAvailable: videoAvailable(cfg),
+          channelsConfigured: Boolean(cfg.channelsBridgeUrl),
+          channelsReachable,
+          model: cfg.llmModel || 'deepseek-flash',
+          baseUrl: cfg.llmBaseUrl || 'https://api.deepseek.com',
+          vision: Boolean(cfg.llmVision),
+          verified_at: modelVerifiedAt
+        });
+      }
+      if (url.pathname === '/api/local/reload') {
+        if (publicUrl || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) || req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: '仅限本机重载配置。', code: 'LOCAL_ONLY' });
+        if (req.method !== 'POST') return json(res, 405, { error: '不支持此操作。' });
+        if (req.headers['x-zhiyi-local-config'] !== '1') return json(res, 403, { error: '请从本机脚本或助手重载。' });
+        const env = await readLocalEnv(envPath);
+        if (env.CHANNELS_BRIDGE_URL !== undefined) cfg.channelsBridgeUrl = env.CHANNELS_BRIDGE_URL;
+        if (env.CHANNELS_BRIDGE_TOKEN !== undefined) cfg.channelsBridgeToken = env.CHANNELS_BRIDGE_TOKEN;
+        if (env.MEDIA_PYTHON !== undefined) cfg.mediaPython = env.MEDIA_PYTHON;
+        if (env.WHISPER_MODEL_PATH !== undefined) cfg.whisperModel = env.WHISPER_MODEL_PATH;
+        return json(res, 200, { reloaded: true, channelsAvailable: Boolean(cfg.channelsBridgeUrl && liveAvailable(cfg)) });
+      }
       if (url.pathname === '/api/local/model') {
         if (publicUrl || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) || req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: '密钥只能在本机助手设置。', code: 'LOCAL_ONLY' });
         if (req.method === 'GET') return json(res, 200, { configured: liveAvailable(cfg), model: cfg.llmModel || 'deepseek-flash', baseUrl: cfg.llmBaseUrl || 'https://api.deepseek.com', vision: Boolean(cfg.llmVision), verified_at: modelVerifiedAt });

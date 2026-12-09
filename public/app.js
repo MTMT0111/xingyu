@@ -491,6 +491,7 @@ function updateControls() {
   }
   $('source-text').readOnly = locked || Boolean(selectedChannel);
   $('channel-search-button').disabled = locked || state.searching;
+  $('channel-recent-button').disabled = locked || state.searching;
   $('channel-keyword').disabled = locked || state.searching;
   $('channel-clear').disabled = locked;
   for (const item of $('channel-results').querySelectorAll('button')) item.disabled = locked;
@@ -934,6 +935,41 @@ async function initialize() {
   }
 }
 
+function renderChannelItems(items, emptyText, readyText) {
+  $('channel-results').textContent = '';
+  for (const item of items.slice(0, 12)) {
+    if (!item || typeof item.object_id !== 'string' || typeof item.nonce_id !== 'string' || typeof item.title !== 'string') continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = (item.author || '作者未提供') + ' · ' + item.duration + ' 秒\n' + item.title;
+    button.addEventListener('click', () => {
+      if (state.busy || state.sharing) return;
+      updateAttachment(null);
+      selectedChannel = item; $('source-text').value = item.title;
+      $('channel-clear').hidden = false; $('channel-search').open = false;
+      $('channel-search-status').textContent = '已选择：' + item.author + '；点击生成后读取视频和评论。';
+      inputChanged();
+    });
+    $('channel-results').append(button);
+  }
+  $('channel-search-status').textContent = items.length ? readyText : emptyText;
+}
+
+async function loadRecentChannels(silent = false) {
+  if (state.busy || state.sharing || state.searching) return;
+  state.searching = true; updateControls();
+  if (!silent) $('channel-search-status').textContent = '正在读取本机微信最近打开的视频…';
+  try {
+    const data = await requestJSON('/api/channels/recent', {}, { timeout: 6000 });
+    const items = Array.isArray(data.items) ? data.items : [];
+    renderChannelItems(items, '暂未捕获最近视频；请先在电脑版微信点开目标视频号卡片一次。', '已读取最近打开的 ' + items.length + ' 条原视频，点击即可接入。');
+  } catch (error) {
+    if (!silent) $('channel-search-status').textContent = error.message;
+  } finally {
+    state.searching = false; updateControls();
+  }
+}
+
 async function searchVideos() {
   if (state.busy || state.sharing || state.searching) return;
   state.searching = true; updateControls();
@@ -942,25 +978,15 @@ async function searchVideos() {
   try {
     const data = await requestJSON('/api/channels/search?q=' + encodeURIComponent($('channel-keyword').value.trim()), {}, { timeout: 95000 });
     if (!Array.isArray(data.items)) throw new Error('搜索结果不完整。');
-    for (const item of data.items.slice(0, 12)) {
-      if (!item || typeof item.object_id !== 'string' || typeof item.nonce_id !== 'string' || typeof item.title !== 'string') continue;
-      const button = document.createElement('button'); button.type = 'button';
-      button.textContent = (item.author || '作者未提供') + ' · ' + item.duration + ' 秒\n' + item.title;
-      button.addEventListener('click', () => {
-        if (state.busy || state.sharing) return;
-        updateAttachment(null);
-        selectedChannel = item; $('source-text').value = item.title;
-        $('channel-clear').hidden = false; $('channel-search').open = false;
-        $('channel-search-status').textContent = '已选择：' + item.author + '；点击生成后读取视频和评论。';
-        inputChanged();
-      });
-      $('channel-results').append(button);
-    }
-    $('channel-search-status').textContent = data.items.length ? '核对作者与标题，选择要回复的那条视频。' : '没有匹配结果，试试标题中的其他关键词。';
+    renderChannelItems(data.items, '没有匹配结果，试试标题中的其他关键词。', '核对作者与标题，选择要回复的那条视频。');
   } catch (error) { $('channel-search-status').textContent = error.message; }
   finally { state.searching = false; updateControls(); }
 }
 $('channel-search-button').addEventListener('click', searchVideos);
+$('channel-recent-button').addEventListener('click', () => loadRecentChannels(false));
+$('channel-search').addEventListener('toggle', () => {
+  if ($('channel-search').open && !$('channel-results').children.length) loadRecentChannels(true);
+});
 $('channel-keyword').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); searchVideos(); } });
 $('channel-clear').addEventListener('click', () => { updateAttachment(null); $('source-text').value = ''; inputChanged(); });
 $('translate-form').addEventListener('submit', event => { event.preventDefault(); generateReply(); });

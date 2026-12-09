@@ -74,6 +74,19 @@ namespace ZhiyiDesktop
         public string StatusText;
     }
 
+    internal sealed class LocalServiceStatus
+    {
+        public bool LiveAvailable;
+        public bool MediaAvailable;
+        public bool VideoAvailable;
+        public bool ChannelsConfigured;
+        public bool ChannelsReachable;
+        public string Model;
+        public string BaseUrl;
+        public bool Vision;
+        public string VerifiedAt;
+    }
+
     internal sealed class ApiClient
     {
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
@@ -123,7 +136,36 @@ namespace ZhiyiDesktop
             if (!parsedStatus.Configured || parsedStatus.Model != "qwen-vl-max" || parsedStatus.BaseUrl != "https://llm.example.com/v1" || !parsedStatus.Vision || parsedStatus.VerifiedAt.Length == 0 || !parsedStatus.StatusText.Contains("qwen-vl-max")) throw new Exception("模型配置状态解析失败");
             var savedStatus = ParseModelSettings(new JavaScriptSerializer().Deserialize<Dictionary<string, object>>("{\"configured\":true,\"model\":\"qwen-vl-max\",\"baseUrl\":\"https://llm.example.com/v1\",\"vision\":false,\"verified_at\":\"2026-12-09T04:00:00.000Z\",\"message\":\"验证成功，密钥已保存。\"}"), true);
             if (savedStatus.Vision || !savedStatus.StatusText.Contains("验证成功")) throw new Exception("模型保存状态解析失败");
+            var serviceStatus = ParseServiceStatus(new JavaScriptSerializer().Deserialize<Dictionary<string, object>>("{\"liveAvailable\":true,\"mediaAvailable\":true,\"videoAvailable\":false,\"channelsConfigured\":true,\"channelsReachable\":false,\"model\":\"qwen-vl-max\",\"baseUrl\":\"https://llm.example.com/v1\",\"vision\":true}"));
+            if (!serviceStatus.LiveAvailable || !serviceStatus.MediaAvailable || serviceStatus.VideoAvailable || !serviceStatus.ChannelsConfigured || serviceStatus.ChannelsReachable || serviceStatus.Model != "qwen-vl-max" || !serviceStatus.Vision) throw new Exception("服务状态解析失败");
 
+        }
+
+        internal static LocalServiceStatus ParseServiceStatus(Dictionary<string, object> data)
+        {
+            return new LocalServiceStatus {
+                LiveAvailable = data != null && data.ContainsKey("liveAvailable") && Object.Equals(data["liveAvailable"], true),
+                MediaAvailable = data != null && data.ContainsKey("mediaAvailable") && Object.Equals(data["mediaAvailable"], true),
+                VideoAvailable = data != null && data.ContainsKey("videoAvailable") && Object.Equals(data["videoAvailable"], true),
+                ChannelsConfigured = data != null && data.ContainsKey("channelsConfigured") && Object.Equals(data["channelsConfigured"], true),
+                ChannelsReachable = data != null && data.ContainsKey("channelsReachable") && Object.Equals(data["channelsReachable"], true),
+                Model = GetString(data, "model", "deepseek-flash"),
+                BaseUrl = GetString(data, "baseUrl", "https://api.deepseek.com"),
+                Vision = data != null && data.ContainsKey("vision") && Object.Equals(data["vision"], true),
+                VerifiedAt = GetString(data, "verified_at", "")
+            };
+        }
+
+        internal async Task<LocalServiceStatus> ServiceStatus(string serviceUrl, CancellationToken cancellation)
+        {
+            var root = ServiceRoot(serviceUrl);
+            using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(4) })
+            using (var response = await client.GetAsync(new Uri(root, "/api/local/status"), cancellation))
+            {
+                if (!response.IsSuccessStatusCode) throw new InvalidOperationException("本机服务状态暂不可用。");
+                var data = json.Deserialize<Dictionary<string, object>>(await response.Content.ReadAsStringAsync());
+                return ParseServiceStatus(data);
+            }
         }
 
         internal static ModelSettingsStatus ParseModelSettings(Dictionary<string, object> data, bool isPost)

@@ -19,7 +19,7 @@ namespace ZhiyiDesktop
         internal void Save(string name, string note)
         {
             name = name.Trim(); note = note.Trim();
-            if (name.Length < 1 || name.Length > 40 || note.Length > 100) return;
+            if (name.Length < 1 || name.Length > 40 || note.Length > 200) return;
             if (!Notes.ContainsKey(name) && Notes.Count >= 30) return;
             Notes[name] = note;
             Directory.CreateDirectory(Path.GetDirectoryName(path));

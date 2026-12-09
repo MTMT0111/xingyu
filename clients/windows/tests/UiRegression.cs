@@ -71,6 +71,7 @@ internal static class UiRegression
         {
             var source = (TextBox)Get(form, "source"); var reply = (TextBox)Get(form, "reply");
             var context = (TextBox)Get(form, "context"); var details = (LinkLabel)Get(form, "details");
+            Check(context.MaxLength == 200, "relationship context aligns with 200-char backend boundary");
             var recommendations = (TableLayoutPanel)Get(form, "recommendations");
             var related = (Button)Get(form, "related"); var copy = (Button)Get(form, "copy");
             object result = Result();
@@ -156,8 +157,10 @@ internal static class UiRegression
                 var baseBox = advancedPanel.Controls["baseUrlBox"] as TextBox;
                 var modelBox = advancedPanel.Controls["modelBox"] as TextBox;
                 var visionBox = advancedPanel.Controls["visionBox"] as CheckBox;
+                var presetBox = advancedPanel.Controls["presetBox"] as ComboBox;
                 Check(baseBox != null && baseBox.Text == "https://llm.example.com/v1" && modelBox != null && modelBox.Text == "qwen-vl-max" && visionBox != null && visionBox.Checked, "advanced model fields backfill saved endpoint, model and vision at " + name);
-                foreach (Control control in advancedPanel.Controls) if (control is TextBox || control is CheckBox)
+                Check(presetBox != null && presetBox.Items.Count >= 4, "provider preset selector exists at " + name);
+                foreach (Control control in advancedPanel.Controls) if (control is TextBox || control is CheckBox || control is ComboBox)
                 {
                     viewport.ScrollControlIntoView(control); Pump(settings);
                     Rectangle advancedBounds = viewport.RectangleToClient(control.Parent.RectangleToScreen(control.Bounds));

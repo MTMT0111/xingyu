@@ -49,18 +49,21 @@ namespace ZhiyiDesktop
             top.Controls.Add(keyword); top.Controls.Add(search);
             var notice = new Label { Dock = DockStyle.Top, Height = 60, Padding = new Padding(16, 4, 16, 4), Text = "输入视频标题或关键词。搜索完成后核对作者，选择对应视频。", ForeColor = Theme.Muted };
             var observed = new Label { Dock = DockStyle.Top, Height = 72, Padding = new Padding(16, 4, 16, 4), Text = recent ? "在微信点开目标卡片一次，回来点刷新。不用看完。\r\n这里显示连接器实际捕获的原视频；请核对标题和时间。" : related ? "根据本次内容搜索相关话题，候选尚未阅读。\r\n先分析再判断是否适合发给对方，原回复保留到你选择新视频。" : hints == null ? "" : "卡片识别：" + String.Join(" / ", hints) + "\r\n仅用于查找；核对作者、标题，找不到原视频就取消。", ForeColor = Theme.Green, Visible = recent || related || hints != null };
-            var list = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 82 };
+            var list = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 82, BackColor = Theme.Paper };
             list.DrawItem += delegate(object sender, DrawItemEventArgs e) {
                 if (e.Index < 0) return;
-                e.DrawBackground();
+                bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+                using (var bg = new SolidBrush(selected ? Theme.PaleGreen : Theme.Paper)) e.Graphics.FillRectangle(bg, e.Bounds);
+                using (var line = new Pen(Theme.Line)) e.Graphics.DrawLine(line, e.Bounds.Left + 12, e.Bounds.Bottom - 1, e.Bounds.Right - 12, e.Bounds.Bottom - 1);
                 TextRenderer.DrawText(e.Graphics, list.Items[e.Index].ToString(), Font,
-                    new Rectangle(e.Bounds.X + 12, e.Bounds.Y + 8, e.Bounds.Width - 24, e.Bounds.Height - 16),
-                    e.ForeColor, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+                    new Rectangle(e.Bounds.X + 14, e.Bounds.Y + 8, e.Bounds.Width - 28, e.Bounds.Height - 16),
+                    selected ? Theme.Green : Theme.Ink, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
                 e.DrawFocusRectangle();
             };
-            var choose = new Button { Text = related ? "分析这条，再决定怎么回复" : "使用这条原视频", Dock = DockStyle.Bottom, Height = 48, Enabled = false, BackColor = Theme.Green, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            var choose = new Button { Text = related ? "分析这条，再决定怎么回复" : "使用这条原视频（或双击列表）", Dock = DockStyle.Bottom, Height = 48, Enabled = false, BackColor = Theme.Green, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             var copyLink = new Button { Text = "复制候选标题与原链接", Dock = DockStyle.Bottom, Height = 40, Enabled = false, Visible = related, FlatStyle = FlatStyle.Flat, ForeColor = Theme.Green };
             list.SelectedIndexChanged += delegate { var video = list.SelectedItem as VideoChoice; choose.Enabled = copyLink.Enabled = video != null; copyLink.Text = video != null && WeChatCapture.IsShareLink(video.share_url ?? "") ? "复制候选标题与原链接" : "复制作者与标题，在微信查找"; };
+            list.DoubleClick += delegate { if (list.SelectedItem is VideoChoice) choose.PerformClick(); };
             copyLink.Click += delegate {
                 var video = list.SelectedItem as VideoChoice;
                 if (video == null) return;

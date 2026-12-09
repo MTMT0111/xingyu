@@ -28,21 +28,37 @@ namespace ZhiyiDesktop
             var titleLabel = new Label { Text = "连接你的 AI 服务", Bounds = new Rectangle(24, 22, 430, 34), Font = Theme.Font(16, FontStyle.Bold), ForeColor = Theme.Ink };
             var state = new Label { Text = "正在检查本机配置…", Bounds = new Rectangle(24, 68, 432, 110), Padding = new Padding(12), BackColor = Theme.PaleGreen, ForeColor = Theme.Ink, Font = Theme.Font(11, FontStyle.Bold) };
             var keyLabel = new Label { Text = "新 API 密钥（已有密钥不会回显）", Bounds = new Rectangle(24, 196, 432, 26), ForeColor = Theme.Ink };
-            var key = new TextBox { Bounds = new Rectangle(24, 228, 432, 32), UseSystemPasswordChar = true, MaxLength = 256, AccessibleName = "DeepSeek API 密钥" };
+            var key = new TextBox { Bounds = new Rectangle(24, 228, 432, 32), UseSystemPasswordChar = true, MaxLength = 256, AccessibleName = "AI 模型 API 密钥" };
             var descriptionLabel = new Label { Text = "两种验证都会实际调用 AI 服务。新密钥验证通过后才写入本机 .env；失败不会覆盖原配置。", Bounds = new Rectangle(24, 276, 432, 52), ForeColor = Theme.Muted };
             var save = new Button { Text = "验证并保存新密钥", Bounds = new Rectangle(24, 342, 432, 42), FlatStyle = FlatStyle.Flat, BackColor = Theme.Green, ForeColor = Color.White, Enabled = false };
             var verify = new Button { Text = "验证已保存密钥", Bounds = new Rectangle(24, 396, 432, 42), FlatStyle = FlatStyle.Flat, BackColor = Color.White, ForeColor = Theme.Green, Enabled = false };
             var advancedToggle = new LinkLabel { Name = "advancedToggle", Text = "高级：自定义兼容服务地址与模型名", Bounds = new Rectangle(24, 450, 432, 26), LinkColor = Theme.Green, ActiveLinkColor = Theme.Green, VisitedLinkColor = Theme.Green, AccessibleName = "展开高级模型设置" };
-            var advanced = new Panel { Name = "advancedPanel", Bounds = new Rectangle(24, 480, 432, 150), Visible = false };
-            var baseUrlLabel = new Label { Text = "服务地址（HTTPS，不含账号与查询参数）", Bounds = new Rectangle(0, 0, 432, 24), ForeColor = Theme.Muted };
-            baseUrl = new TextBox { Name = "baseUrlBox", Bounds = new Rectangle(0, 26, 432, 30), Text = "https://api.deepseek.com", AccessibleName = "自定义模型服务地址" };
-            var modelLabel = new Label { Text = "模型名", Bounds = new Rectangle(0, 62, 200, 24), ForeColor = Theme.Muted };
-            model = new TextBox { Name = "modelBox", Bounds = new Rectangle(0, 88, 300, 30), Text = "deepseek-flash", AccessibleName = "自定义模型名" };
-            vision = new CheckBox { Name = "visionBox", Text = "该服务支持视觉输入（图片 / 视频帧）", Bounds = new Rectangle(0, 122, 432, 26), ForeColor = Theme.Ink, AccessibleName = "视觉输入支持" };
+            var advanced = new Panel { Name = "advancedPanel", Bounds = new Rectangle(24, 480, 432, 206), Visible = false };
+            var presetLabel = new Label { Text = "服务商预设（可选）", Bounds = new Rectangle(0, 0, 432, 22), ForeColor = Theme.Muted };
+            var preset = new ComboBox { Name = "presetBox", Bounds = new Rectangle(0, 24, 432, 28), DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "模型服务商预设" };
+            preset.Items.AddRange(new object[] {
+                "保持当前 / 自定义",
+                "DeepSeek 官方 (deepseek-flash)",
+                "通义千问 DashScope (qwen-vl-max)",
+                "智谱 GLM (glm-4v-flash)",
+                "SiliconFlow (Qwen2.5-VL-72B)"
+            });
+            preset.SelectedIndex = 0;
+            var baseUrlLabel = new Label { Text = "服务地址（HTTPS，不含账号与查询参数）", Bounds = new Rectangle(0, 60, 432, 22), ForeColor = Theme.Muted };
+            baseUrl = new TextBox { Name = "baseUrlBox", Bounds = new Rectangle(0, 84, 432, 30), Text = "https://api.deepseek.com", AccessibleName = "自定义模型服务地址" };
+            var modelLabel = new Label { Text = "模型名", Bounds = new Rectangle(0, 120, 200, 22), ForeColor = Theme.Muted };
+            model = new TextBox { Name = "modelBox", Bounds = new Rectangle(0, 144, 300, 30), Text = "deepseek-flash", AccessibleName = "自定义模型名" };
+            vision = new CheckBox { Name = "visionBox", Text = "该服务支持视觉输入（图片 / 视频帧）", Bounds = new Rectangle(0, 178, 432, 26), ForeColor = Theme.Ink, AccessibleName = "视觉输入支持" };
+            preset.SelectedIndexChanged += delegate {
+                if (preset.SelectedIndex == 1) { baseUrl.Text = "https://api.deepseek.com"; model.Text = "deepseek-flash"; vision.Checked = false; }
+                else if (preset.SelectedIndex == 2) { baseUrl.Text = "https://dashscope.aliyuncs.com/compatible-mode/v1"; model.Text = "qwen-vl-max"; vision.Checked = true; }
+                else if (preset.SelectedIndex == 3) { baseUrl.Text = "https://open.bigmodel.cn/api/paas/v4"; model.Text = "glm-4v-flash"; vision.Checked = true; }
+                else if (preset.SelectedIndex == 4) { baseUrl.Text = "https://api.siliconflow.cn/v1"; model.Text = "Qwen/Qwen2.5-VL-72B-Instruct"; vision.Checked = true; }
+            };
             baseUrl.TextChanged += delegate { if (!populatingAdvanced) advancedEdited = true; };
             model.TextChanged += delegate { if (!populatingAdvanced) advancedEdited = true; };
             vision.CheckedChanged += delegate { if (!populatingAdvanced) advancedEdited = true; };
-            advanced.Controls.AddRange(new Control[] { baseUrlLabel, baseUrl, modelLabel, model, vision });
+            advanced.Controls.AddRange(new Control[] { presetLabel, preset, baseUrlLabel, baseUrl, modelLabel, model, vision });
 
             // 将控件添加到滚动容器
             scroll.Controls.AddRange(new Control[] { titleLabel, state, keyLabel, key, descriptionLabel, save, verify, advancedToggle, advanced });
@@ -119,7 +135,7 @@ namespace ZhiyiDesktop
             if (advanced == null || toggle == null) return;
             advanced.Visible = !advanced.Visible;
             toggle.Text = advanced.Visible ? "收起高级设置" : "高级：自定义兼容服务地址与模型名";
-            scroll.AutoScrollMinSize = new Size(0, advanced.Visible ? 650 : 500);
+            scroll.AutoScrollMinSize = new Size(0, advanced.Visible ? 706 : 500);
             if (advanced.Visible) scroll.ScrollControlIntoView(advanced);
         }
         protected override void OnFormClosed(FormClosedEventArgs e) { cancellation.Cancel(); base.OnFormClosed(e); }
