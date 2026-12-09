@@ -9,6 +9,11 @@ namespace ZhiyiDesktop
     internal sealed class ModelSettingsForm : Form
     {
         private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
+        private readonly TextBox baseUrl;
+        private readonly TextBox model;
+        private readonly CheckBox vision;
+        private bool advancedEdited;
+        private bool populatingAdvanced;
         internal string LastStatus;
         internal ModelSettingsForm(ApiClient api, string serviceUrl)
         {
@@ -30,10 +35,13 @@ namespace ZhiyiDesktop
             var advancedToggle = new LinkLabel { Name = "advancedToggle", Text = "高级：自定义兼容服务地址与模型名", Bounds = new Rectangle(24, 450, 432, 26), LinkColor = Theme.Green, ActiveLinkColor = Theme.Green, VisitedLinkColor = Theme.Green, AccessibleName = "展开高级模型设置" };
             var advanced = new Panel { Name = "advancedPanel", Bounds = new Rectangle(24, 480, 432, 150), Visible = false };
             var baseUrlLabel = new Label { Text = "服务地址（HTTPS，不含账号与查询参数）", Bounds = new Rectangle(0, 0, 432, 24), ForeColor = Theme.Muted };
-            var baseUrl = new TextBox { Bounds = new Rectangle(0, 26, 432, 30), Text = "https://api.deepseek.com", AccessibleName = "自定义模型服务地址" };
+            baseUrl = new TextBox { Name = "baseUrlBox", Bounds = new Rectangle(0, 26, 432, 30), Text = "https://api.deepseek.com", AccessibleName = "自定义模型服务地址" };
             var modelLabel = new Label { Text = "模型名", Bounds = new Rectangle(0, 62, 200, 24), ForeColor = Theme.Muted };
-            var model = new TextBox { Bounds = new Rectangle(0, 88, 300, 30), Text = "deepseek-flash", AccessibleName = "自定义模型名" };
-            var vision = new CheckBox { Text = "该服务支持视觉输入（图片 / 视频帧）", Bounds = new Rectangle(0, 122, 432, 26), ForeColor = Theme.Ink, AccessibleName = "视觉输入支持" };
+            model = new TextBox { Name = "modelBox", Bounds = new Rectangle(0, 88, 300, 30), Text = "deepseek-flash", AccessibleName = "自定义模型名" };
+            vision = new CheckBox { Name = "visionBox", Text = "该服务支持视觉输入（图片 / 视频帧）", Bounds = new Rectangle(0, 122, 432, 26), ForeColor = Theme.Ink, AccessibleName = "视觉输入支持" };
+            baseUrl.TextChanged += delegate { if (!populatingAdvanced) advancedEdited = true; };
+            model.TextChanged += delegate { if (!populatingAdvanced) advancedEdited = true; };
+            vision.CheckedChanged += delegate { if (!populatingAdvanced) advancedEdited = true; };
             advanced.Controls.AddRange(new Control[] { baseUrlLabel, baseUrl, modelLabel, model, vision });
 
             // 将控件添加到滚动容器
@@ -48,8 +56,12 @@ namespace ZhiyiDesktop
 
             Shown += async delegate {
                 try {
-                    string message = await api.ModelSettings(serviceUrl, null, cancellation.Token);
-                    if (!IsDisposed) { state.Text = message; state.ForeColor = message.StartsWith("验证成功") ? Theme.Green : Theme.Ink; }
+                    ModelSettingsStatus status = await api.ModelSettingsState(serviceUrl, null, cancellation.Token);
+                    if (!IsDisposed) {
+                        ApplyModelStatus(status);
+                        state.Text = status.StatusText;
+                        state.ForeColor = status.StatusText.StartsWith("验证成功") ? Theme.Green : Theme.Ink;
+                    }
                 } catch (Exception error) { if (!IsDisposed) { state.Text = Describe(error); state.ForeColor = Color.Firebrick; } }
                 finally { if (!IsDisposed) save.Enabled = verify.Enabled = true; }
             };
@@ -63,8 +75,15 @@ namespace ZhiyiDesktop
                     string customBase = advanced.Visible && !String.IsNullOrWhiteSpace(baseUrl.Text) ? baseUrl.Text.Trim() : null;
                     string customModel = advanced.Visible && !String.IsNullOrWhiteSpace(model.Text) ? model.Text.Trim() : null;
                     bool? customVision = advanced.Visible ? (bool?)vision.Checked : null;
-                    string message = await api.ModelSettings(serviceUrl, saved ? null : key.Text.Trim(), cancellation.Token, saved, customBase, customModel, customVision);
-                    if (!IsDisposed) { LastStatus = message; state.Text = message; state.ForeColor = Theme.Green; if (!saved) key.Clear(); }
+                    ModelSettingsStatus status = await api.ModelSettingsState(serviceUrl, saved ? null : key.Text.Trim(), cancellation.Token, saved, customBase, customModel, customVision);
+                    if (!IsDisposed) {
+                        advancedEdited = false;
+                        ApplyModelStatus(status);
+                        LastStatus = status.StatusText;
+                        state.Text = status.StatusText;
+                        state.ForeColor = Theme.Green;
+                        if (!saved) key.Clear();
+                    }
                 } catch (Exception error) { if (!IsDisposed) { LastStatus = Describe(error); state.Text = LastStatus; state.ForeColor = Color.Firebrick; } }
                 finally { if (!IsDisposed) { save.Enabled = verify.Enabled = true; key.ReadOnly = false; } }
             };
@@ -73,6 +92,18 @@ namespace ZhiyiDesktop
 
             // 窗口显示后适配屏幕
             Shown += delegate { Theme.FitToScreen(this, Screen.FromControl(this).WorkingArea); };
+        }
+        internal void ApplyModelStatus(ModelSettingsStatus status)
+        {
+            if (status == null || advancedEdited) return;
+            populatingAdvanced = true;
+            try {
+                if (!String.IsNullOrWhiteSpace(status.BaseUrl)) baseUrl.Text = status.BaseUrl;
+                if (!String.IsNullOrWhiteSpace(status.Model)) model.Text = status.Model;
+                vision.Checked = status.Vision;
+            } finally {
+                populatingAdvanced = false;
+            }
         }
         private static string Describe(Exception error)
         {

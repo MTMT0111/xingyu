@@ -372,7 +372,7 @@ export function createServer({ config = {}, fetchImpl = globalThis.fetch, extrac
     try {
       if (url.pathname === '/api/local/model') {
         if (publicUrl || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) || req.headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: '密钥只能在本机助手设置。', code: 'LOCAL_ONLY' });
-        if (req.method === 'GET') return json(res, 200, { configured: liveAvailable(cfg), model: cfg.llmModel || 'deepseek-flash', baseUrl: cfg.llmBaseUrl || 'https://api.deepseek.com', verified_at: modelVerifiedAt });
+        if (req.method === 'GET') return json(res, 200, { configured: liveAvailable(cfg), model: cfg.llmModel || 'deepseek-flash', baseUrl: cfg.llmBaseUrl || 'https://api.deepseek.com', vision: Boolean(cfg.llmVision), verified_at: modelVerifiedAt });
         if (req.method !== 'POST') return json(res, 405, { error: '不支持此操作。' });
         if (req.headers['x-zhiyi-local-config'] !== '1' || !(req.headers['content-type'] ?? '').startsWith('application/json')) return json(res, 403, { error: '请从本机助手的服务设置保存。' });
         if (savingModel || activeLiveRequests) return json(res, 409, { error: '请等待当前分析结束，再更新密钥。' });
@@ -407,7 +407,7 @@ export function createServer({ config = {}, fetchImpl = globalThis.fetch, extrac
             if (vision !== undefined) cfg.llmVision = vision;
           }
           modelVerifiedAt = new Date().toISOString();
-          return json(res, 200, { configured: true, model: cfg.llmModel, baseUrl: cfg.llmBaseUrl, verified_at: modelVerifiedAt,
+          return json(res, 200, { configured: true, model: cfg.llmModel, baseUrl: cfg.llmBaseUrl, vision: Boolean(cfg.llmVision), verified_at: modelVerifiedAt,
             message: verifyOnly ? '验证成功 · 已保存的密钥可以使用。' : '验证成功，密钥已保存 · 后续分析立即生效。' });
         } catch (error) {
           const failure = modelFailure(error);

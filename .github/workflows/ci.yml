@@ -45,3 +45,16 @@ jobs:
           if (bytes > 512 * 1024) throw new Error('site/ must stay under 512 KiB, got ' + bytes);
           console.log('site/ ' + Math.round(bytes / 1024) + ' KiB; static demo guards passed');
           NODE
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm test
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File clients/windows/build.ps1
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File clients/windows/test-ui.ps1

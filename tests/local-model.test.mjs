@@ -76,6 +76,7 @@ test('the local endpoint accepts a custom HTTPS provider, model and vision flag'
   const state = await (await fetch(base + '/api/local/model')).json();
   assert.equal(state.model, 'qwen-vl-max');
   assert.equal(state.baseUrl, 'https://llm.example.com/v1');
+  assert.equal(state.vision, true);
 });
 
 test('local model setup verifies before saving and never returns keys or upstream errors', async t => {

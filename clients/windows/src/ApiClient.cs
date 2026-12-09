@@ -64,6 +64,16 @@ namespace ZhiyiDesktop
         }
     }
 
+    internal sealed class ModelSettingsStatus
+    {
+        public bool Configured;
+        public string Model;
+        public string BaseUrl;
+        public bool Vision;
+        public string VerifiedAt;
+        public string StatusText;
+    }
+
     internal sealed class ApiClient
     {
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
@@ -108,10 +118,32 @@ namespace ZhiyiDesktop
             catch (GenerationException error) {
                 if (error.Retained == null || !error.Retained.Partial || error.Retained.Transcript != "已读原文" || error.Retained.Comments.Count != 1 || error.Retained.Reply.Length != 0) throw new Exception("失败资料未保留");
             }
+            var customModel = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>("{\"configured\":true,\"model\":\"qwen-vl-max\",\"baseUrl\":\"https://llm.example.com/v1\",\"vision\":true,\"verified_at\":\"2026-12-09T04:00:00.000Z\"}");
+            var parsedStatus = ParseModelSettings(customModel, false);
+            if (!parsedStatus.Configured || parsedStatus.Model != "qwen-vl-max" || parsedStatus.BaseUrl != "https://llm.example.com/v1" || !parsedStatus.Vision || parsedStatus.VerifiedAt.Length == 0 || !parsedStatus.StatusText.Contains("qwen-vl-max")) throw new Exception("模型配置状态解析失败");
+            var savedStatus = ParseModelSettings(new JavaScriptSerializer().Deserialize<Dictionary<string, object>>("{\"configured\":true,\"model\":\"qwen-vl-max\",\"baseUrl\":\"https://llm.example.com/v1\",\"vision\":false,\"verified_at\":\"2026-12-09T04:00:00.000Z\",\"message\":\"验证成功，密钥已保存。\"}"), true);
+            if (savedStatus.Vision || !savedStatus.StatusText.Contains("验证成功")) throw new Exception("模型保存状态解析失败");
 
         }
 
-        internal async Task<string> ModelSettings(string serviceUrl, string key, CancellationToken cancellation, bool verifySaved = false, string baseUrl = null, string modelName = null, bool? vision = null)
+        internal static ModelSettingsStatus ParseModelSettings(Dictionary<string, object> data, bool isPost)
+        {
+            string model = GetString(data, "model", "deepseek-flash");
+            if (String.IsNullOrWhiteSpace(model)) model = "deepseek-flash";
+            string baseUrl = GetString(data, "baseUrl", "https://api.deepseek.com");
+            if (String.IsNullOrWhiteSpace(baseUrl)) baseUrl = "https://api.deepseek.com";
+            DateTime verified;
+            string when = DateTime.TryParse(GetString(data, "verified_at", ""), out verified) ? verified.ToLocalTime().ToString("MM-dd HH:mm:ss") : "";
+            bool configured = data != null && data.ContainsKey("configured") && Object.Equals(data["configured"], true);
+            bool vision = data != null && data.ContainsKey("vision") && Object.Equals(data["vision"], true);
+            string statusText;
+            if (isPost) statusText = GetString(data, "message", "验证完成。") + "\r\n" + model + " · " + when;
+            else if (when.Length > 0) statusText = "验证成功 · " + model + "\r\n最近验证：" + when;
+            else statusText = configured ? "已配置，本次启动后尚未验证。\r\n可点击下方「验证已保存密钥」。" : "尚未配置密钥。\r\n填入后点击「验证并保存新密钥」。";
+            return new ModelSettingsStatus { Configured = configured, Model = model, BaseUrl = baseUrl, Vision = vision, VerifiedAt = when, StatusText = statusText };
+        }
+
+        internal async Task<ModelSettingsStatus> ModelSettingsState(string serviceUrl, string key, CancellationToken cancellation, bool verifySaved = false, string baseUrl = null, string modelName = null, bool? vision = null)
         {
             var root = ServiceRoot(serviceUrl);
             if (root.Host != "127.0.0.1" && root.Host != "localhost") throw new InvalidOperationException("请连接本机服务后设置密钥。");
@@ -125,14 +157,14 @@ namespace ZhiyiDesktop
                 using (var response = await client.SendAsync(request, cancellation)) {
                     var data = json.Deserialize<Dictionary<string, object>>(await response.Content.ReadAsStringAsync());
                     if (!response.IsSuccessStatusCode) throw new InvalidOperationException(GetString(data, "error", "设置失败，原配置保留。"));
-                    string model = GetString(data, "model", "deepseek-flash");
-                    DateTime verified;
-                    string when = DateTime.TryParse(GetString(data, "verified_at", ""), out verified) ? verified.ToLocalTime().ToString("MM-dd HH:mm:ss") : "";
-                    if (key != null || verifySaved) return GetString(data, "message", "验证完成。") + "\r\n" + model + " · " + when;
-                    if (when.Length > 0) return "验证成功 · " + model + "\r\n最近验证：" + when;
-                    return (data.ContainsKey("configured") && Object.Equals(data["configured"], true) ? "已配置，本次启动后尚未验证。\r\n可点击下方「验证已保存密钥」。" : "尚未配置密钥。\r\n填入后点击「验证并保存新密钥」。");
+                    return ParseModelSettings(data, key != null || verifySaved);
                 }
             }
+        }
+
+        internal async Task<string> ModelSettings(string serviceUrl, string key, CancellationToken cancellation, bool verifySaved = false, string baseUrl = null, string modelName = null, bool? vision = null)
+        {
+            return (await ModelSettingsState(serviceUrl, key, cancellation, verifySaved, baseUrl, modelName, vision)).StatusText;
         }
 
         private async Task Monitor(string serviceUrl, string id, IProgress<string> progress, CancellationToken cancellation)

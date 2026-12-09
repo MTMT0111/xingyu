@@ -145,8 +145,18 @@ internal static class UiRegression
             Check(advancedToggle != null && advancedPanel != null, "advanced model controls exist at " + name);
             if (advancedToggle != null && advancedPanel != null)
             {
+                object customStatus = Activator.CreateInstance(Type("ModelSettingsStatus"), true);
+                Set(customStatus, "Configured", true);
+                Set(customStatus, "BaseUrl", "https://llm.example.com/v1");
+                Set(customStatus, "Model", "qwen-vl-max");
+                Set(customStatus, "Vision", true);
+                Call(settings, "ApplyModelStatus", customStatus);
                 Call(settings, "ToggleAdvanced"); Pump(settings);
                 Check(advancedPanel.Visible && advancedToggle.Text.Contains("收起"), "advanced model section expands at " + name);
+                var baseBox = advancedPanel.Controls["baseUrlBox"] as TextBox;
+                var modelBox = advancedPanel.Controls["modelBox"] as TextBox;
+                var visionBox = advancedPanel.Controls["visionBox"] as CheckBox;
+                Check(baseBox != null && baseBox.Text == "https://llm.example.com/v1" && modelBox != null && modelBox.Text == "qwen-vl-max" && visionBox != null && visionBox.Checked, "advanced model fields backfill saved endpoint, model and vision at " + name);
                 foreach (Control control in advancedPanel.Controls) if (control is TextBox || control is CheckBox)
                 {
                     viewport.ScrollControlIntoView(control); Pump(settings);
